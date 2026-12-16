@@ -163,6 +163,10 @@ An icon of ours at the end of a field is a `FieldIcon` (`apps/extension/src/auto
 - **Hidden where a click wouldn't reach the field:** off screen, too small, a control of the page's it can't get past, or something else of the page's on top at the icon's spot. An icon whose clicks pass through needs the input itself on top there. One that takes its clicks may sit over the field's own parts (its label, its frame's padding). If the frame's spot doesn't work, the icon tries the input's own box before hiding.
 - **The menu's visibility check must know about it.** The icon is in the top layer, which the check reads as the page covering the menu, so `MenuHost` takes our own top-layer elements (`ours`) to ignore. Pass any new icon's element there too.
 
+## Everyday settings
+
+The keyboard shortcut, right-click menu, sites where nothing is offered, settings that follow the browser profile, saving without asking and copying the code after filling are in [everyday.md](everyday.md).
+
 ## Minimal mode
 
 An opt-in setting (`minimalMode`, off by default) for people who don't want a menu on every field. It's a mode rather than one more switch: the setup page asks for it once the first password manager is ready (two cards, each playing a small demo, automatic recommended), and the popup's Suggestions section opens with a switch between the two (`apps/extension/src/ui/modes.ts`). The menu never opens by itself then. Every field that would get one shows the extension's icon (the toolbar's) at its end instead, and a click on it (or ↓ in the field) opens the menu. Another click on the icon closes it. The icons are `MenuIcons` (`apps/extension/src/autofill/menu-icons.ts`).

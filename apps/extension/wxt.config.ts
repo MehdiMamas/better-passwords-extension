@@ -95,6 +95,8 @@ export default defineConfig({
         "idle",
         "activeTab",
         "scripting",
+        // the right-click menu on fields (src/background/context-menu.ts)
+        "contextMenus",
         // while Hide My Email is on, sets icloud.com's Origin on our own requests to iCloud
         "declarativeNetRequestWithHostAccess",
         // Chromium: clears a copied password from the clipboard, from an offscreen document
@@ -126,6 +128,13 @@ export default defineConfig({
         },
       ],
       action: { default_title: DISPLAY_NAME },
+      // fills the page's next login (src/background/fill-shortcut.ts); the user may change the keys
+      commands: {
+        "fill-login": {
+          suggested_key: { default: "Ctrl+Shift+L", mac: "Command+Shift+L" },
+          description: "__MSG_command_fill_login__",
+        },
+      },
       // Extension pages and the worker load only our own code: no remote, inline or eval'd scripts.
       content_security_policy: { extension_pages: EXTENSION_CSP },
       ...(browser === "firefox"

@@ -26,7 +26,10 @@ import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { AGENT_HOST, AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
+import { copyCodeAfterFill } from "@/src/background/code-after-fill.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
+import { ContextMenu, MENU_ITEMS } from "@/src/background/context-menu.ts";
+import { FillShortcut } from "@/src/background/fill-shortcut.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
@@ -39,7 +42,13 @@ import {
 } from "@/src/background/personal-update.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
-import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
+import {
+  askToClearClipboard,
+  CLEAR_CLIPBOARD_ALARM,
+  CLEAR_CLIPBOARD_MS,
+  clearClipboard,
+  copyFromBackground,
+} from "@/src/clipboard.ts";
 import { Companion } from "@/src/companion.ts";
 import { fillCredentials } from "@/src/fill.ts";
 import { t } from "@/src/i18n.ts";
@@ -63,6 +72,7 @@ import {
   type SignInState,
   type Status,
 } from "@/src/messages.ts";
+import { neverOffersOn } from "@/src/never-offer.ts";
 import { PasskeyCards } from "@/src/passkeys/cards.ts";
 import { PasskeyRequests } from "@/src/passkeys/requests.ts";
 import { usePasskeyScripts } from "@/src/passkeys/scripts.ts";
@@ -71,6 +81,7 @@ import { platform } from "@/src/platform.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { SaveCards } from "@/src/saving/save-cards.ts";
+import { applySync, pullFromSync, pushToSync } from "@/src/settings-sync.ts";
 import { toolbarAction } from "@/src/toolbar.ts";
 import { PendingUpdate } from "@/src/updates.ts";
 import {
@@ -114,6 +125,12 @@ export default defineBackground(() => {
   // goes with it (unlocked accounts, open menus); a call now and then keeps it, as Manifest V2 did
   if (import.meta.env.FIREFOX) setInterval(() => void browser.runtime.getPlatformInfo().catch(() => {}), 20_000);
   localizeBitwarden();
+  // the settings that follow the browser profile (src/settings-sync.ts): pulled before anything reads them
+  settingsReady = Promise.resolve(
+    browser.storage.sync ? pullFromSync(browser.storage.local, browser.storage.sync) : false,
+  )
+    .catch(() => false)
+    .then(() => undefined);
   // the companion app is Mac only; elsewhere it's never asked, nor offered
   const companion = new Companion(undefined, undefined, async () => (await platform()) === "mac");
   /** What a Bitwarden account asks the companion app for Touch ID. */
@@ -546,6 +563,13 @@ export default defineBackground(() => {
       await browser.alarms.create(RENEW_ICLOUD, { delayInMinutes: 5, periodInMinutes: 24 * 60 });
     }
   }
+  browser.storage.onChanged.addListener((changes, area) => {
+    const incoming = area === "sync" ? changes.settings?.newValue : undefined;
+    if (incoming === undefined) return;
+    void applySync(browser.storage.local, incoming).then(async (changed) => {
+      if (changed) await syncContextMenu((await getSettings()).contextMenu);
+    });
+  });
   void getSettings().then((settings) => syncHideMyEmail(settings.hideMyEmail));
 
   // What fields' menus offer (see MenuOffers)
@@ -630,6 +654,7 @@ export default defineBackground(() => {
   const saveCards = new SaveCards({
     tell: (tabId, message) => relay(tabId, message, 0),
     loaded: async (tabId) => (await browser.tabs.get(tabId)).status === "complete",
+    saveWithoutAsking: async () => (await getSettings()).saveWithoutAsking,
     unlock: (account) => askToUnlock(account, false, false, true),
     onAccountsChanged: (listener) => accounts.onChange(listener),
     neverSites: {
@@ -819,7 +844,9 @@ export default defineBackground(() => {
     // what older versions kept here stays, for the accounts to start from (see accountsStore)
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
+    void pushToSync(browser.storage.sync, changes);
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
+    if (settings.contextMenu !== before.contextMenu) await syncContextMenu(settings.contextMenu);
     return settings;
   }
 
@@ -890,6 +917,14 @@ export default defineBackground(() => {
       }
       if (request.type === "generated-form-gone") {
         void memory.generatedFormGone(tabId, hostname, request.username);
+        return null;
+      }
+      // a site the user wants left alone gets no save card either
+      if (
+        (request.type === "login-sent" || request.type === "card-sent") &&
+        hostname &&
+        neverOffersOn((await getSettings()).neverOfferOn, hostname)
+      ) {
         return null;
       }
       if (request.type === "login-sent") {
@@ -1557,7 +1592,13 @@ export default defineBackground(() => {
     const { url: now, credential } = await credentialFor(tabId, ref);
     const filled = await fill(now.origin, username, credential.password);
     // signed in: no reset to save for, but maybe a verification code to fill next
-    if (filled === "filled") memory.signedInWith(tabId, now.hostname, username);
+    if (filled === "filled") {
+      memory.signedInWith(tabId, now.hostname, username);
+      void copyCodeAfterFill(
+        { enabled: async () => (await getSettings()).copyCodeAfterFill, code: tabCode, copy: copyAndClearLater },
+        tabId,
+      );
+    }
     return filled;
   }
 
@@ -1571,6 +1612,88 @@ export default defineBackground(() => {
         : await accounts.credential(url, ref, { tabId });
     return { url, credential };
   }
+
+  // The keyboard shortcut: the next of the page's logins, through the popup's own fill
+  const shortcut = new FillShortcut({
+    tabUrl,
+    settings: getSettings,
+    logins: (tabId) => offers.logins(tabId),
+    fill: (tabId, ref) => fillFromPopup(tabId, ref),
+    anyUnlocked: () => accounts.anyUnlocked,
+    openPopup: async () => {
+      const action = toolbarAction() as { openPopup?: () => Promise<void> } | undefined;
+      if (!action?.openPopup) throw new Error("no openPopup");
+      await action.openPopup();
+    },
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url) shortcut.forget(tabId);
+  });
+  browser.tabs.onRemoved.addListener((tabId) => shortcut.forget(tabId));
+  browser.commands.onCommand.addListener(async (command, tab) => {
+    if (command !== "fill-login") return;
+    await Promise.all([accounts.ready, insecureHosts.ready]);
+    const tabId = tab?.id ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+    if (tabId !== undefined) await shortcut.run(tabId).catch(() => {});
+  });
+
+  // The right-click menu on fields (the setting contextMenu): the shortcut's fill, and copies
+  const allowedHere = async (tabId: number) => {
+    const url = await tabUrl(tabId).catch(() => undefined);
+    return url !== undefined && !neverOffersOn((await getSettings()).neverOfferOn, url.hostname);
+  };
+  /** The tab's first verification code (the login just signed in with comes first). */
+  async function tabCode(tabId: number): Promise<string | undefined> {
+    const [first] = (await offers.oneTimeCodes(tabId)).codes;
+    return first && (await offers.oneTimeCodeDigits(tabId, first.id)).code;
+  }
+  /** A copy the background makes: cleared a while later like the popup's. */
+  async function copyAndClearLater(text: string): Promise<boolean> {
+    if (!(await copyFromBackground(text))) return false;
+    clearClipboardLater();
+    return true;
+  }
+  const contextMenu = new ContextMenu({
+    menus: browser.contextMenus as never,
+    title: (item) =>
+      item === MENU_ITEMS.fill
+        ? t("menu_fill_login")
+        : item === MENU_ITEMS.username
+          ? t("menu_copy_username")
+          : item === MENU_ITEMS.password
+            ? t("menu_copy_password")
+            : t("menu_copy_code"),
+    allowed: allowedHere,
+    fill: (tabId) => shortcut.run(tabId),
+    login: (tabId) => shortcut.current(tabId),
+    credential: async (tabId, ref) => (await credentialFor(tabId, ref)).credential,
+    code: tabCode,
+    hasCode: async (tabId) => accounts.anyUnlocked && (await offers.oneTimeCodes(tabId)).codes.length > 0,
+    copy: copyAndClearLater,
+    contexts: import.meta.env.FIREFOX ? ["editable", "password"] : ["editable"],
+  });
+  const syncContextMenu = (on: boolean) => contextMenu.sync(on).catch(() => {});
+  void getSettings().then((settings) => syncContextMenu(settings.contextMenu));
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    if (tab?.id === undefined) return;
+    // first, while handling the click: Firefox asks for the permission to clear a copy only then
+    const copies = askToClearClipboard();
+    void accounts.ready
+      .then(() => contextMenu.choose(String(info.menuItemId), tab.id as number, copies))
+      .catch(() => {});
+  });
+  const showCode = (tabId: number | undefined) => {
+    if (tabId !== undefined) void contextMenu.showCode(tabId);
+  };
+  browser.tabs.onActivated.addListener(({ tabId }) => showCode(tabId));
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.status === "complete") showCode(tabId);
+  });
+  accounts.onOneTimeCodesChanged(() => {
+    void browser.tabs.query({ active: true }).then((tabs) => {
+      for (const tab of tabs) showCode(tab.id);
+    });
+  });
 
   browser.runtime.onMessage.addListener((request: Request & { menuNonce?: unknown }, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id) return false;
@@ -1641,11 +1764,16 @@ async function tabUrl(tabId: number): Promise<URL | undefined> {
 
 const unlockableView = ({ state }: { state: AccountState }) => !CANT_UNLOCK.includes(state);
 
+/** Settled once the profile's settings have been pulled to this computer's (see settings-sync.ts). */
+let settingsReady: Promise<void> = Promise.resolve();
+
 async function getSettings(): Promise<Settings> {
+  await settingsReady;
   const { settings } = await browser.storage.local.get("settings");
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(settings as Partial<Settings> | undefined) };
   // kept per account now (see accountsStore)
   for (const key of LEGACY_ACCOUNT_SETTINGS) delete merged[key];
+  if (!Array.isArray(merged.neverOfferOn)) merged.neverOfferOn = [];
   return merged as unknown as Settings;
 }
 

@@ -392,6 +392,20 @@ export interface Settings {
   saveNewCardsTo: string;
   /** The same for new passkeys. */
   saveNewPasskeysTo: string;
+  /**
+   * Sites (host names, covering their subdomains) where nothing is offered or filled: no menu, icons
+   * or save card, and the shortcut and right-click menu do nothing. The popup still lists logins.
+   */
+  neverOfferOn: string[];
+  /** The right-click menu on fields: fill the page's login, copy its username, password or code. */
+  contextMenu: boolean;
+  /** After a login is filled, copy its verification code too (cleared like any copy). */
+  copyCodeAfterFill: boolean;
+  /**
+   * A new login (with a username) is saved at once to the account "Save new logins to" names,
+   * showing the card only to say it's saved. Updates, and logins without a username, still ask.
+   */
+  saveWithoutAsking: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -411,6 +425,10 @@ export const DEFAULT_SETTINGS: Settings = {
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
+  neverOfferOn: [],
+  contextMenu: true,
+  copyCodeAfterFill: false,
+  saveWithoutAsking: false,
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */
@@ -452,6 +470,8 @@ export interface LoginsResult {
   linked?: string;
   /** A local http page the user allowed filling on: it isn't secure (docs/local-http.md). */
   insecure?: true;
+  /** The user asked for nothing to be offered on this site (Settings.neverOfferOn). */
+  neverOffer?: true;
   /** The page asks for a passkey on its username field: the ones saved for it (docs/passkeys.md). */
   passkeys?: PasskeyRef[];
 }
