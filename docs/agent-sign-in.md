@@ -73,9 +73,9 @@ The decision module is transport-agnostic. Options, cheapest first:
 ## 4. Proposed steps
 
 1. This RFC and the decision module (this PR). Agree on the boundary.
-2. Settings page section (off by default): authorize, list and revoke clients, per-client origins, activity list. Wire `AgentSignIn` into the background with the popup's fill path (see "The fill itself"). Update docs/threat-model.md with the new trust boundary. E2E tests with the fake helper.
-3. The native host and a reference CLI/MCP adapter, in its own package, not bundled into the store builds' required parts.
-4. Later, separately, only if agreed: session recovery, verification codes, add-only account creation.
+2. Settings page section (off by default): authorize, list and revoke clients, per-client origins, activity list. Wire `AgentSignIn` into the background with the popup's fill path (see "The fill itself"). When the page shows a fixed account (a read-only username, an account chip), a choice for a different username is refused and nothing is filled; PassBridge learned this from a real password-only step that rejected the wrong login. Update docs/threat-model.md with the new trust boundary. E2E tests with the fake helper.
+3. The native host and a reference CLI/MCP adapter, in its own package, not bundled into the store builds' required parts. PassBridge's `passbridge-signin` Claude Code plugin (status, logins, sign-in tools; one author, who can offer it under MIT) is a candidate starting point, adapted to this protocol.
+4. Later, separately, only if agreed: session recovery, verification codes (only a code that names the tab's site, as PassBridge now requires), add-only account creation.
 
 ## 5. Provenance
 
