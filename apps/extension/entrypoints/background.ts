@@ -25,12 +25,19 @@ import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
+import { ContextMenu, MENU_ITEMS } from "@/src/background/context-menu.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
-import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
+import {
+  askToClearClipboard,
+  CLEAR_CLIPBOARD_ALARM,
+  CLEAR_CLIPBOARD_MS,
+  clearClipboard,
+  copyFromBackground,
+} from "@/src/clipboard.ts";
 import { Companion } from "@/src/companion.ts";
 import { fillCredentials } from "@/src/fill.ts";
 import { t } from "@/src/i18n.ts";
@@ -781,6 +788,7 @@ export default defineBackground(() => {
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
+    if (settings.contextMenu !== before.contextMenu) await syncContextMenu(settings.contextMenu);
     return settings;
   }
 
@@ -1446,6 +1454,87 @@ export default defineBackground(() => {
         : await accounts.credential(url, ref, { tabId });
     return { url, credential };
   }
+
+  // The right-click menu on fields (the setting contextMenu): fill the page's login, and copies
+  const allowedHere = async (tabId: number) => (await tabUrl(tabId).catch(() => undefined)) !== undefined;
+  /** The page's own first login (not one saved for a sibling site); none while everything is locked. */
+  async function pageLogin(tabId: number) {
+    if (!accounts.anyUnlocked) return undefined;
+    return (await offers.logins(tabId)).logins.find((login) => !login.elsewhere);
+  }
+  /** The verification code saved for the login `username` on the tab: never another login's. */
+  const codeOf = async (tabId: number, username: string) =>
+    (await offers.oneTimeCodes(tabId)).codes.find((code) => code.username === username);
+  const contextMenu = new ContextMenu({
+    menus: {
+      removeAll: () => browser.contextMenus.removeAll(),
+      // the browser reports a duplicate id through lastError, read here so it isn't left unchecked
+      create: (item) =>
+        new Promise<void>((resolve, reject) =>
+          browser.contextMenus.create(item as never, () => {
+            const error = browser.runtime.lastError;
+            if (error) reject(error);
+            else resolve();
+          }),
+        ),
+      update: async (id, change) => void (await browser.contextMenus.update(id, change)),
+    },
+    title: (item) =>
+      item === MENU_ITEMS.fill
+        ? t("menu_fill_login")
+        : item === MENU_ITEMS.username
+          ? t("menu_copy_username")
+          : item === MENU_ITEMS.password
+            ? t("menu_copy_password")
+            : t("menu_copy_code"),
+    allowed: allowedHere,
+    fill: async (tabId) => {
+      const login = await pageLogin(tabId);
+      return login && fillFromPopup(tabId, login.ref);
+    },
+    login: pageLogin,
+    credential: async (tabId, ref) => (await credentialFor(tabId, ref)).credential,
+    code: async (tabId, username) => {
+      const found = await codeOf(tabId, username);
+      return found && (await offers.oneTimeCodeDigits(tabId, found.id)).code;
+    },
+    hasCode: async (tabId, username) => accounts.anyUnlocked && (await codeOf(tabId, username)) !== undefined,
+    copy: async (text) => {
+      if (!(await copyFromBackground(text))) return false;
+      clearClipboardLater();
+      return true;
+    },
+    activeTab: async () => {
+      await accounts.ready;
+      return (await browser.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
+    },
+    contexts: import.meta.env.FIREFOX ? ["editable", "password"] : ["editable"],
+  });
+  const syncContextMenu = (on: boolean) => contextMenu.sync(on).catch(() => {});
+  void getSettings().then((settings) => syncContextMenu(settings.contextMenu));
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    if (tab?.id === undefined) return;
+    // first, while handling the click: Firefox asks for the permission to clear a copy only then,
+    // and only for the items that copy
+    const copying = info.menuItemId !== MENU_ITEMS.fill;
+    const copies = copying ? askToClearClipboard() : Promise.resolve(true);
+    void accounts.ready
+      .then(() => contextMenu.choose(String(info.menuItemId), tab.id as number, copies))
+      .catch(() => {});
+  });
+  const showCode = (tabId: number | undefined) => {
+    if (tabId !== undefined) void contextMenu.showCode(tabId);
+  };
+  browser.tabs.onActivated.addListener(({ tabId }) => showCode(tabId));
+  // the one item is for the tab in front only
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.status === "complete" && tab.active) showCode(tabId);
+  });
+  accounts.onOneTimeCodesChanged(() => {
+    void browser.tabs.query({ active: true, lastFocusedWindow: true }).then((tabs) => {
+      for (const tab of tabs) showCode(tab.id);
+    });
+  });
 
   browser.runtime.onMessage.addListener((request: Request & { menuNonce?: unknown }, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id) return false;

@@ -16,18 +16,22 @@ export const CLEAR_CLIPBOARD_ALARM = "clear-clipboard";
 /** Asks the offscreen document to clear the clipboard. */
 export const CLEAR_CLIPBOARD_MESSAGE = "offscreen-clear-clipboard";
 
+/** Asks the offscreen document to put `text` on the clipboard (a copy the background makes). */
+export const WRITE_CLIPBOARD_MESSAGE = "offscreen-write-clipboard";
+
 const OFFSCREEN_PATH = "/offscreen.html";
 
 /** Firefox only: the permission a background page needs to write the clipboard. */
 const firefoxPermission = () => ({ permissions: ["clipboardWrite" as const] });
 
 /**
- * Writes an empty clipboard from `doc`, which must be allowed to (with clipboardWrite: an offscreen
- * document made for the clipboard, or Firefox's background page). Whether it worked.
+ * Writes `text` (by default nothing: an empty clipboard) from `doc`, which must be allowed to (with
+ * clipboardWrite: an offscreen document made for the clipboard, or Firefox's background page).
+ * Whether it worked.
  */
-export function writeEmptyClipboard(doc: Document): boolean {
+export function writeEmptyClipboard(doc: Document, text = ""): boolean {
   const onCopy = (event: ClipboardEvent) => {
-    event.clipboardData?.setData("text/plain", "");
+    event.clipboardData?.setData("text/plain", text);
     event.preventDefault();
   };
   doc.addEventListener("copy", onCopy);
@@ -51,21 +55,35 @@ export function askToClearClipboard(): Promise<boolean> {
 
 /** Clears the clipboard now, from the background. Does nothing where it isn't allowed. */
 export async function clearClipboard(): Promise<void> {
+  await writeFromBackground("");
+}
+
+/**
+ * Copies `text` from the background, for what the user asked outside the popup (the right-click
+ * menu, a code after filling). The caller schedules the clear (see CLEAR_CLIPBOARD_MS) and has
+ * asked askToClearClipboard first, so nothing is copied that can't be cleared. Whether it worked.
+ */
+export function copyFromBackground(text: string): Promise<boolean> {
+  return writeFromBackground(text);
+}
+
+async function writeFromBackground(text: string): Promise<boolean> {
   if (import.meta.env.FIREFOX) {
-    if (await browser.permissions.contains(firefoxPermission())) writeEmptyClipboard(document);
-    return;
+    if (!(await browser.permissions.contains(firefoxPermission()))) return false;
+    return writeEmptyClipboard(document, text);
   }
   try {
     await browser.offscreen.createDocument({
       url: OFFSCREEN_PATH,
       reasons: [browser.offscreen.Reason.CLIPBOARD],
-      justification: "Clears a copied password from the clipboard.",
+      justification: "Clears a copied password from the clipboard, and copies what the user asked for.",
     });
   } catch {
     // one is open already (a clear still under way)
   }
   try {
-    await browser.runtime.sendMessage({ type: CLEAR_CLIPBOARD_MESSAGE });
+    const message = text === "" ? { type: CLEAR_CLIPBOARD_MESSAGE } : { type: WRITE_CLIPBOARD_MESSAGE, text };
+    return (await browser.runtime.sendMessage(message)) === true;
   } finally {
     await browser.offscreen.closeDocument().catch(() => {});
   }

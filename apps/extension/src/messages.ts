@@ -378,6 +378,8 @@ export interface Settings {
   saveNewCardsTo: string;
   /** The same for new passkeys. */
   saveNewPasskeysTo: string;
+  /** The right-click menu on fields: fill the page's login, copy its username, password or code (opt-in). */
+  contextMenu: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -397,6 +399,7 @@ export const DEFAULT_SETTINGS: Settings = {
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
+  contextMenu: false,
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */
