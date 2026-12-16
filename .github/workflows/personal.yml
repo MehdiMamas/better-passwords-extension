@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'MehdiMamas/better-passwords-extension'
+    # main only: a manual run from another branch would otherwise publish that branch to every install
+    if: github.repository == 'MehdiMamas/better-passwords-extension' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -16,8 +16,16 @@ New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
+  # each download must match the SHA-256 GitHub lists for that asset
+  $assets = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/tags/$tag").assets
+  function Assert-Digest($name, $file) {
+    $want = ($assets | Where-Object { $_.name -eq $name } | Select-Object -First 1).digest
+    $got = 'sha256:' + (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
+    if (-not $want -or $want -ne $got) { throw "$name does not match its checksum; nothing was installed." }
+  }
   $zip = Join-Path $tmp 'chrome.zip'
   Invoke-WebRequest -UseBasicParsing -OutFile $zip "https://github.com/$Repo/releases/download/$tag/better-passwords-personal-chrome.zip"
+  Assert-Digest 'better-passwords-personal-chrome.zip' $zip
   $new = Join-Path $tmp 'chrome'
   Expand-Archive -Path $zip -DestinationPath $new
   if (-not (Test-Path (Join-Path $new 'manifest.json'))) { throw "The release's ZIP has no manifest.json." }
@@ -30,6 +38,7 @@ try {
   # bp-agent: agent sign-in's relay and the updater (it swaps new releases into the folder above)
   $agent = Join-Path $tmp 'bp-agent.exe'
   Invoke-WebRequest -UseBasicParsing -OutFile $agent "https://github.com/$Repo/releases/download/$tag/bp-agent-windows-x64.exe"
+  Assert-Digest 'bp-agent-windows-x64.exe' $agent
   & $agent install
   if ($LASTEXITCODE -ne 0) { throw 'bp-agent install failed.' }
   $data = Join-Path $env:APPDATA 'Better Passwords'
