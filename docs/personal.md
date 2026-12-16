@@ -13,8 +13,9 @@ Every 6 hours the extension looks for a newer `personal-v*` release. `bp-agent` 
 
 ## Agent sign-in
 Popup → "Agents…": turn it on, add a program (its token shows once; give it to `bp-agent token set`), list the exact https sites it may use, and optionally let it add new logins or enter codes there. Then:
-- Claude Code: `claude mcp add better-passwords -- "$HOME/Library/Application Support/Better Passwords/bin/bp-agent" mcp`
-- Codex (`~/.codex/config.toml`): `[mcp_servers.better-passwords]` with `command` set to the same path and `args = ["mcp"]`.
+- One token per program, so each has its own sites and can be revoked alone: store each in its own file with `BP_AGENT_TOKEN_FILE=<file> bp-agent token set` (paste, then Ctrl-D), and give the same variable to that program's MCP entry.
+- Claude Code: `claude mcp add better-passwords -e BP_AGENT_TOKEN_FILE="$HOME/.bp-claude-token" -- "$HOME/Library/Application Support/Better Passwords/bin/bp-agent" mcp`
+- Codex (`~/.codex/config.toml`): `[mcp_servers.better-passwords]` with `command` set to the same path, `args = ["mcp"]` and `env = { BP_AGENT_TOKEN_FILE = "<home>/.bp-codex-token" }`.
 How it's bounded, and what it can't prevent: [agent-sign-in.md](agent-sign-in.md).
 
 ## Personal switches (on the Agents page)

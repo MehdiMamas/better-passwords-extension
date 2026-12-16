@@ -19,7 +19,7 @@ export const PERSONAL_DEFAULTS: PersonalSettings = {
   autoReadPin: false,
 };
 
-type ChromeSetting = { set(details: { value: boolean }): Promise<void> };
+type ChromeSetting = { set(details: { value: boolean }): Promise<void>; clear(details: object): Promise<void> };
 interface PrivacyApi {
   services?: { passwordSavingEnabled?: ChromeSetting; autofillAddressEnabled?: ChromeSetting };
 }
@@ -49,6 +49,9 @@ export async function setPersonalSettings(changes: Partial<PersonalSettings>): P
 /** Puts Chrome's own prompts where the settings say (Chromium only; Firefox has no such API). */
 export async function applyPrivacy(settings: PersonalSettings): Promise<void> {
   const privacy = (browser as unknown as { privacy?: PrivacyApi }).privacy;
-  await privacy?.services?.passwordSavingEnabled?.set({ value: !settings.suppressSaveBubble }).catch(() => {});
-  await privacy?.services?.autofillAddressEnabled?.set({ value: !settings.suppressAddressAutofill }).catch(() => {});
+  // off means hand the setting back to the user (clear), never force Chrome's prompt on
+  const put = (setting: ChromeSetting | undefined, suppress: boolean) =>
+    (suppress ? setting?.set({ value: false }) : setting?.clear({}))?.catch(() => {});
+  await put(privacy?.services?.passwordSavingEnabled, settings.suppressSaveBubble);
+  await put(privacy?.services?.autofillAddressEnabled, settings.suppressAddressAutofill);
 }

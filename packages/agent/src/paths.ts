@@ -30,5 +30,6 @@ export function socketPath(platform: Platform = platformOf(), env: Env = process
   return join(dataDir(platform, env), "agent.sock");
 }
 
+/** BP_AGENT_TOKEN_FILE gives each program its own token (and so its own sites and revocation). */
 export const tokenPath = (platform: Platform = platformOf(), env: Env = process.env): string =>
-  join(dataDir(platform, env), "agent-token");
+  env.BP_AGENT_TOKEN_FILE || join(dataDir(platform, env), "agent-token");

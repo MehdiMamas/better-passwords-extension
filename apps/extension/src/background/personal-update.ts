@@ -41,7 +41,7 @@ export interface PersonalUpdateDeps {
   current: string;
   releases(): Promise<unknown>;
   /** One message to the agent program, its answer back. */
-  native(message: { type: "stage"; tag: string } | { type: "apply" }): Promise<unknown>;
+  native(message: { type: "stage"; tag: string } | { type: "apply"; version: string }): Promise<unknown>;
 }
 
 export class PersonalUpdates {
@@ -67,7 +67,7 @@ export class PersonalUpdates {
   /** Swaps the unpacked version in; the caller reloads the extension after. */
   async apply(): Promise<boolean> {
     if (!this.#staged) return false;
-    const reply = (await this.deps.native({ type: "apply" })) as { ok?: unknown };
+    const reply = (await this.deps.native({ type: "apply", version: this.#staged })) as { ok?: unknown };
     return reply?.ok === true;
   }
 }

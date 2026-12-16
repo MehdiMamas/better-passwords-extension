@@ -33,7 +33,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'bp-agent install failed.' }
   $data = Join-Path $env:APPDATA 'Better Passwords'
   New-Item -ItemType Directory -Force -Path $data | Out-Null
-  Set-Content -Path (Join-Path $data 'extension-dir') -Value $current
+  [IO.File]::WriteAllText((Join-Path $data 'extension-dir'), $current)
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

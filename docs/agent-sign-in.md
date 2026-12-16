@@ -66,7 +66,7 @@ No credential export, no raw-secret API, no remote or network listener, no unatt
 
 The decision module is transport-agnostic. Options, cheapest first:
 
-- **A small native host, registered only when the user opts in** (as PassBridge does): the extension connects to it only while agent sign-in is on; it listens on a Unix socket (mode 0600, in a 0700 folder) on macOS, and on a named pipe with an ACL for the current user on Windows. `nativeMessaging` is already in the manifest, so no new permission. Firefox native messaging works the same.
+- **A small native host, registered only when the user opts in** (as PassBridge does): the extension connects to it only while agent sign-in is on; it listens on a Unix socket (mode 0600, in a 0700 folder) on macOS, and on a named pipe on Windows (`better-passwords-agent-<user>`). The pipe gets Windows' default security, no ACL of its own: on a computer shared with other Windows users, one of them could open that name first and receive the token a client sends. Fine on a one-user PC; a shared one needs an explicit security descriptor first. `nativeMessaging` is already in the manifest, so no new permission. Firefox native messaging works the same.
 - **The companion app**, which already has signed XPC and caller checks: Mac only, so no Windows.
 - **A CLI or local MCP server** on top of either, so Claude Code or Codex call it as a tool. Both support local stdio MCP servers when signed in with the user's existing plan, so no extra API key is needed. Interactive use is clearly covered by those plans; scripted or unattended use is less clearly documented by the providers, so the client should not promise it.
 

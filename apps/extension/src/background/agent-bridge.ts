@@ -220,8 +220,16 @@ export class AgentBridge {
       this.#agent.forget();
       return;
     }
-    if (!this.#port) await this.#connect();
+    if (!this.#port && !this.#connecting) {
+      this.#connecting = true;
+      await this.#connect().finally(() => {
+        this.#connecting = false;
+      });
+    }
   }
+
+  /** Set while #connect awaits the profile, so two quick syncs don't open two ports. */
+  #connecting = false;
 
   async #connect(): Promise<void> {
     await this.#ensureProfile();

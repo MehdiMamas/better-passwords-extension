@@ -4,7 +4,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir, type Env, type Platform, platformOf } from "./paths.ts";
 import { READ_PAIR_CODE } from "./read-pair-code.ts";
@@ -36,7 +36,40 @@ export function extensionDir(platform: Platform = platformOf(), env: Env = proce
   }
 }
 
-const defaultUnzip = (zip: string, into: string) => spawnSync("tar", ["-xf", zip, "-C", into]).status === 0;
+// Windows' own bsdtar by full path: a GNU tar earlier in PATH can't read ZIPs
+const tar = () =>
+  process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+const defaultUnzip = (zip: string, into: string) => spawnSync(tar(), ["-xf", zip, "-C", into]).status === 0;
+
+const versionIn = (dir: string): string | undefined => {
+  try {
+    const { version } = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { version?: unknown };
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** One stage or apply at a time: each native message starts its own bp-agent. */
+async function locked(dir: string, work: () => Promise<OpReply>): Promise<OpReply> {
+  const lock = `${dir}.lock`;
+  try {
+    // a lock left by a crashed run expires
+    if (Date.now() - statSync(lock).mtimeMs > 10 * 60_000) rmSync(lock, { force: true });
+  } catch {
+    // no lock
+  }
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx" });
+  } catch {
+    return { ok: false, error: "busy" };
+  }
+  try {
+    return await work();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
 
 const defaultReadPin = () => {
   const run = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "-"], {
@@ -61,16 +94,28 @@ export async function runOp(message: Obj, deps: OpsDeps = {}): Promise<OpReply |
   if (!dir) return { ok: false, error: "not_installed" };
   const staged = `${dir}.staged`;
   if (message.type === "apply") {
-    if (!existsSync(join(staged, "manifest.json"))) return { ok: false, error: "nothing_staged" };
-    rmSync(`${dir}.old`, { recursive: true, force: true });
-    if (existsSync(dir)) renameSync(dir, `${dir}.old`);
-    renameSync(staged, dir);
-    rmSync(`${dir}.old`, { recursive: true, force: true });
-    return { ok: true };
+    const want = message.version;
+    return locked(dir, async () => {
+      const version = versionIn(staged);
+      if (!version) return { ok: false, error: "nothing_staged" };
+      if (typeof want === "string" && want !== version) return { ok: false, error: "nothing_staged" };
+      // the build before stays as .old until the next update: a way back by hand
+      const old = `${dir}.old`;
+      rmSync(old, { recursive: true, force: true });
+      if (existsSync(dir)) renameSync(dir, old);
+      try {
+        renameSync(staged, dir);
+      } catch {
+        // put the loaded build back, so the browser never starts without one
+        if (existsSync(old) && !existsSync(dir)) renameSync(old, dir);
+        return { ok: false, error: "swap_failed" };
+      }
+      return { ok: true };
+    });
   }
   const tag = message.tag;
   if (typeof tag !== "string" || !TAG.test(tag)) return { ok: false, error: "bad_request" };
-  return stage(tag, staged, deps);
+  return locked(dir, () => stage(tag, staged, deps));
 }
 
 async function stage(tag: string, staged: string, deps: OpsDeps): Promise<OpReply> {
@@ -89,21 +134,26 @@ async function stage(tag: string, staged: string, deps: OpsDeps): Promise<OpRepl
   const bytes = new Uint8Array(await (await get(url)).arrayBuffer());
   if (createHash("sha256").update(bytes).digest("hex") !== digest) return { ok: false, error: "digest_mismatch" };
 
-  rmSync(staged, { recursive: true, force: true });
-  mkdirSync(staged, { recursive: true });
-  const zip = `${staged}.zip`;
+  // unpacked beside, and only a complete package becomes .staged: apply never sees half of one
+  const unpacking = `${staged}.part`;
+  rmSync(unpacking, { recursive: true, force: true });
+  mkdirSync(unpacking, { recursive: true });
+  const zip = `${unpacking}.zip`;
   writeFileSync(zip, bytes);
   try {
-    if (!(deps.unzip ?? defaultUnzip)(zip, staged)) return { ok: false, error: "unzip_failed" };
+    if (!(deps.unzip ?? defaultUnzip)(zip, unpacking)) {
+      rmSync(unpacking, { recursive: true, force: true });
+      return { ok: false, error: "unzip_failed" };
+    }
   } finally {
     rmSync(zip, { force: true });
   }
-  try {
-    const manifest = JSON.parse(readFileSync(join(staged, "manifest.json"), "utf8")) as { version?: unknown };
-    if (typeof manifest.version !== "string") throw new Error("no version");
-    return { ok: true, version: manifest.version };
-  } catch {
-    rmSync(staged, { recursive: true, force: true });
+  const version = versionIn(unpacking);
+  if (!version) {
+    rmSync(unpacking, { recursive: true, force: true });
     return { ok: false, error: "bad_package" };
   }
+  rmSync(staged, { recursive: true, force: true });
+  renameSync(unpacking, staged);
+  return { ok: true, version };
 }

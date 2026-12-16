@@ -66,7 +66,13 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
           {},
           h("p", { textContent: "Its token, shown this once. Store it for the program, then close this page:" }),
           h("div", { class: "token", textContent: shownToken.token }),
-          h("p", {}, "Run ", h("code", { textContent: "bp-agent token set" }), " and paste it, then press Enter."),
+          h(
+            "p",
+            {},
+            "Run ",
+            h("code", { textContent: "bp-agent token set" }),
+            " and paste it, then press Ctrl-D (Ctrl-Z then Enter on Windows).",
+          ),
         )
       : null;
   return h(

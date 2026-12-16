@@ -54,10 +54,29 @@ describe("personal updates", () => {
     expect(await runOp({ type: "apply" }, deps)).toEqual({ ok: false, error: "nothing_staged" });
     expect(await runOp({ type: "stage", tag: TAG }, deps)).toEqual({ ok: true, version: "2.10.3.7" });
     expect(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).version).toBe("2.10.3.6");
-    expect(await runOp({ type: "apply" }, deps)).toEqual({ ok: true });
+    // only the version the extension expects
+    expect(await runOp({ type: "apply", version: "2.10.3.8" }, deps)).toEqual({ ok: false, error: "nothing_staged" });
+    expect(await runOp({ type: "apply", version: "2.10.3.7" }, deps)).toEqual({ ok: true });
     expect(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).version).toBe("2.10.3.7");
     expect(existsSync(`${dir}.staged`)).toBe(false);
-    expect(existsSync(`${dir}.old`)).toBe(false);
+    // the build before is kept as a way back
+    expect(JSON.parse(readFileSync(join(`${dir}.old`, "manifest.json"), "utf8")).version).toBe("2.10.3.6");
+  });
+
+  it("keeps a half-unpacked release out of reach, and runs one update at a time", async () => {
+    const { dir, deps } = setup();
+    const broken = {
+      ...deps,
+      unzip: (_zip: string, into: string) => {
+        writeFileSync(join(into, "x"), "");
+        return false;
+      },
+    };
+    expect(await runOp({ type: "stage", tag: TAG }, broken)).toEqual({ ok: false, error: "unzip_failed" });
+    expect(existsSync(`${dir}.staged`)).toBe(false);
+    expect(existsSync(`${dir}.staged.part`)).toBe(false);
+    writeFileSync(`${dir}.lock`, "1");
+    expect(await runOp({ type: "stage", tag: TAG }, deps)).toEqual({ ok: false, error: "busy" });
   });
 
   it("refuses a download from anywhere else, one without a digest, and one that doesn't match it", async () => {

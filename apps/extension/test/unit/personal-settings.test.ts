@@ -13,6 +13,9 @@ beforeEach(() => {
     set: async ({ value }: { value: boolean }) => {
       chromeSettings[name] = value;
     },
+    clear: async () => {
+      delete chromeSettings[name];
+    },
   });
   const existing = (globalThis as { browser?: Record<string, unknown> }).browser;
   (globalThis as { browser?: unknown }).browser = {
@@ -48,7 +51,8 @@ describe("personal settings", () => {
     } as never);
     expect(next).toEqual({ suppressSaveBubble: true, suppressAddressAutofill: true, autoReadPin: false });
     expect(chromeSettings).toEqual({ passwordSaving: false, addressAutofill: false });
+    // off hands Chrome's setting back to the user instead of forcing it on
     await setPersonalSettings({ suppressSaveBubble: false });
-    expect(chromeSettings.passwordSaving).toBe(true);
+    expect(chromeSettings).toEqual({ addressAutofill: false });
   });
 });

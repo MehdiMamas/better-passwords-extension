@@ -50,7 +50,10 @@ describe("personal updates", () => {
     expect(await updates.check()).toBeUndefined();
     answer = { ok: true };
     expect(await updates.apply()).toBe(true);
-    expect(sent).toEqual([{ type: "stage", tag: "personal-v2.10.3.5" }, { type: "apply" }]);
+    expect(sent).toEqual([
+      { type: "stage", tag: "personal-v2.10.3.5" },
+      { type: "apply", version: "2.10.3.5" },
+    ]);
   });
 
   it("doesn't count a release the agent program didn't unpack as the same version", async () => {
