@@ -1,0 +1,18 @@
+{
+  "name": "@app/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "bp-agent: a local relay, CLI and MCP server that lets an AI agent ask the extension to sign in, without ever seeing a password",
+  "bin": {
+    "bp-agent": "./src/main.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "build": "bun run build.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

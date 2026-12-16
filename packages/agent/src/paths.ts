@@ -1,0 +1,34 @@
+// Where bp-agent keeps its socket, token and binary. BP_AGENT_HOME replaces the user's home folder
+// and BP_AGENT_SOCKET the socket or pipe, so tests never touch the real ones.
+
+import { homedir, userInfo } from "node:os";
+import { join } from "node:path";
+
+export type Platform = "darwin" | "win32" | "linux";
+
+export interface Env {
+  [name: string]: string | undefined;
+}
+
+export const platformOf = (): Platform =>
+  process.platform === "win32" || process.platform === "linux" ? process.platform : "darwin";
+
+export const homeOf = (env: Env = process.env): string => env.BP_AGENT_HOME || homedir();
+
+/** The folder for the token and (on macOS and Linux) the socket. */
+export function dataDir(platform: Platform = platformOf(), env: Env = process.env): string {
+  const home = homeOf(env);
+  if (platform === "win32") return join(env.APPDATA || join(home, "AppData", "Roaming"), "Better Passwords");
+  if (platform === "linux") return join(home, ".config", "better-passwords");
+  return join(home, "Library", "Application Support", "Better Passwords");
+}
+
+export function socketPath(platform: Platform = platformOf(), env: Env = process.env): string {
+  if (env.BP_AGENT_SOCKET) return env.BP_AGENT_SOCKET;
+  if (platform === "win32") return `\\\\.\\pipe\\better-passwords-agent-${env.USERNAME || userInfo().username}`;
+  if (platform === "linux" && env.XDG_RUNTIME_DIR) return join(env.XDG_RUNTIME_DIR, "better-passwords", "agent.sock");
+  return join(dataDir(platform, env), "agent.sock");
+}
+
+export const tokenPath = (platform: Platform = platformOf(), env: Env = process.env): string =>
+  join(dataDir(platform, env), "agent-token");
