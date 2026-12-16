@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_HOST } from "../../src/background/agent-bridge.ts";
 import { bunPath, expect, extensionPage, PAIRING_CODE, registerHost, test, testDir } from "./fixtures.ts";
@@ -33,7 +34,91 @@ function cli(dir: string, args: string[], stdin?: string): Promise<{ out: string
   });
 }
 
+/** One MCP tools/call against `bp-agent mcp`, spoken as raw JSON-RPC over stdio like any MCP client. */
+function mcpCall(dir: string, name: string, args: object): Promise<string> {
+  return new Promise((done, fail) => {
+    const child = spawn(bunPath(), [agentMain, "mcp"], {
+      env: { ...process.env, BP_AGENT_HOME: dir, BP_AGENT_SOCKET: join(dir, "agent.sock") },
+    });
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+      const reply = out.split("\n").find((line) => line.includes('"id":2'));
+      if (reply) {
+        child.kill();
+        done(reply);
+      }
+    });
+    child.on("error", fail);
+    const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+    send({
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "0" } },
+    });
+    send({ method: "notifications/initialized" });
+    send({ id: 2, method: "tools/call", params: { name, arguments: args } });
+  });
+}
+
+/** Runs a real agent program (Claude Code or Codex, on the user's own subscription) with bp-agent as its MCP server. */
+function realAgent(dir: string, program: "claude" | "codex"): Promise<string> {
+  const ask = `Call the better-passwords tool bp_sign_in with origin ${SITE}. Then reply with the word DONE.`;
+  const oauth = join(homedir(), ".claude", "oauth-token"); // how this machine's claude -p signs in
+  const env: NodeJS.ProcessEnv = { ...process.env, BP_AGENT_HOME: dir, BP_AGENT_SOCKET: join(dir, "agent.sock") };
+  if (program === "claude" && existsSync(oauth)) env.CLAUDE_CODE_OAUTH_TOKEN = readFileSync(oauth, "utf8").trim();
+  const config = join(dir, "mcp.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mcpServers: {
+        "better-passwords": {
+          command: bunPath(),
+          args: [agentMain, "mcp"],
+          env: { BP_AGENT_HOME: dir, BP_AGENT_SOCKET: env.BP_AGENT_SOCKET },
+        },
+      },
+    }),
+  );
+  const args =
+    program === "claude"
+      ? [
+          "-p",
+          ask,
+          "--mcp-config",
+          config,
+          "--strict-mcp-config",
+          "--allowedTools",
+          "mcp__better-passwords__bp_sign_in",
+        ]
+      : [
+          "exec",
+          "--skip-git-repo-check",
+          "--dangerously-bypass-approvals-and-sandbox",
+          "-c",
+          `mcp_servers.better-passwords.command=${JSON.stringify(bunPath())}`,
+          "-c",
+          `mcp_servers.better-passwords.args=${JSON.stringify([agentMain, "mcp"])}`,
+          "-c",
+          `mcp_servers.better-passwords.env={BP_AGENT_HOME=${JSON.stringify(dir)},BP_AGENT_SOCKET=${JSON.stringify(env.BP_AGENT_SOCKET)}}`,
+          ask,
+        ];
+  return new Promise((done) => {
+    const child = spawn(program, args, { env, cwd: dir });
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.on("close", () => done(out));
+    child.stdin.end();
+  });
+}
+
 test("an authorized program signs in on an allowed site without seeing the password", async ({ context }) => {
+  if (process.env.BP_E2E_REAL_AGENTS) test.setTimeout(300_000);
   const dir = testDir(context);
   registerHost(
     context,
@@ -67,6 +152,22 @@ test("an authorized program signs in on an allowed site without seeing the passw
   expect(signedIn.out).not.toContain(PASSWORD);
   await expect(page.locator("#user")).toHaveValue("agent-user");
   await expect(page.locator("#pass")).toHaveValue(PASSWORD);
+
+  // the same sign-in as an MCP tool, the way Claude Code and Codex call it
+  await page.reload();
+  const viaMcp = await mcpCall(dir, "bp_sign_in", { origin: SITE });
+  expect(viaMcp).toContain('\\"filled\\":true');
+  expect(viaMcp).not.toContain(PASSWORD);
+  await expect(page.locator("#pass")).toHaveValue(PASSWORD);
+
+  // real Claude Code and Codex, on the user's own subscriptions; only when asked (they cost usage)
+  for (const program of (process.env.BP_E2E_REAL_AGENTS ?? "").split(",").filter(Boolean) as ("claude" | "codex")[]) {
+    await page.reload();
+    await expect(page.locator("#pass")).toHaveValue("");
+    const said = await realAgent(dir, program);
+    expect(said, program).not.toContain(PASSWORD);
+    await expect(page.locator("#pass"), `${program}: ${said.slice(-400)}`).toHaveValue(PASSWORD, { timeout: 5_000 });
+  }
 
   // revoked: its token stops working at once
   await send({ type: "agent-remove-client", id: token.split(".")[0] });
