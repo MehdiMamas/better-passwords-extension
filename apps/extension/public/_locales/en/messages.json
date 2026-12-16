@@ -2143,7 +2143,7 @@
     "description": "Explains that setting."
   },
   "popup_save_without_asking": {
-    "message": "Save new logins without asking",
+    "message": "Save without asking",
     "description": "A setting: a login the site hasn't saved yet is saved at once to the account picked in \"Save new logins to\"."
   },
   "popup_save_without_asking_detail": {
