@@ -998,8 +998,10 @@ export default defineBackground(() => {
         const { unlock } = accounts.pairingCode(request.account);
         await unlock.requestCode(request.fresh ?? false);
         // personal build, Windows: bp-agent reads the code iCloud shows and it's entered for the user;
-        // the code box stays, for when it can't
-        if (personal && (await personalSettings()).autoReadPin) {
+        // the code box stays, for when it can't. Only from the toolbar popup (no tab, not the inline
+        // menu): a page can't frame or click it, so a user is there when pairing happens
+        const fromPopup = caller.kind === "page" && caller.tabId === undefined && !caller.menu;
+        if (personal && fromPopup && (await personalSettings()).autoReadPin) {
           void browser.runtime
             .sendNativeMessage(AGENT_HOST, { type: "read_pin" })
             .then((reply: { ok?: unknown; pin?: unknown }) =>

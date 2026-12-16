@@ -14,6 +14,7 @@ import {
 
 export const AGENT_HOST = "app.betterpasswords.agent";
 const ACTIVITY_MAX = 200;
+const FAILURES_PER_MINUTE = 20;
 const RETRY_MS = 30_000;
 
 /** What the settings page shows: never a token or its hash. */
@@ -57,6 +58,8 @@ export class AgentBridge {
   #host: AgentView["host"] = "off";
   #retry: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> = Promise.resolve();
+  #writes: Promise<unknown> = Promise.resolve();
+  #failures: number[] = [];
 
   constructor(deps: BridgeDeps) {
     const self = this;
@@ -158,8 +161,11 @@ export class AgentBridge {
   }
 
   async clearActivity(): Promise<void> {
-    this.#activity = [];
-    await browser.storage.local.set({ agentActivity: [] });
+    this.#writes = this.#writes.then(async () => {
+      this.#activity = [];
+      await browser.storage.local.set({ agentActivity: [] });
+    });
+    await this.#writes;
   }
 
   async #settings(): Promise<AgentSettings> {
@@ -203,11 +209,23 @@ export class AgentBridge {
   }
 
   #audit(event: AgentEvent): void {
-    void this.#loadActivity().then((list) => {
-      list.push(event);
-      if (list.length > ACTIVITY_MAX) list.splice(0, list.length - ACTIVITY_MAX);
-      return browser.storage.local.set({ agentActivity: list });
-    });
+    // a local process can send failing requests without any token: keep at most a few a minute, so
+    // they can't push the real events out of the list
+    if (event.outcome !== "ok") {
+      const now = Date.now();
+      this.#failures = this.#failures.filter((at) => now - at < 60_000);
+      if (this.#failures.length >= FAILURES_PER_MINUTE) return;
+      this.#failures.push(now);
+    }
+    // one write at a time, so two events close together don't overwrite each other
+    this.#writes = this.#writes
+      .then(() => this.#loadActivity())
+      .then((list) => {
+        list.push(event);
+        if (list.length > ACTIVITY_MAX) list.splice(0, list.length - ACTIVITY_MAX);
+        return browser.storage.local.set({ agentActivity: list });
+      })
+      .catch(() => {});
   }
 
   async #sync(): Promise<void> {

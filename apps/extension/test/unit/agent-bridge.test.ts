@@ -137,4 +137,23 @@ describe("agent bridge", () => {
     await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === 1)).toBe(true));
     expect(b.posted.at(-1)).toEqual({ hid: 1, reply: { ok: false, error: "unauthorized" } });
   });
+
+  it("keeps real events when a local process floods it with tokenless requests", async () => {
+    const agents = bridge();
+    await agents.start();
+    const { token } = await agents.addClient("Claude Code");
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.ports).toHaveLength(1));
+    const port = b.ports[0] as (typeof b.ports)[number];
+    // a real sign-in first, then the flood
+    for (const l of port.onMessage) l({ hid: 999, request: { token, op: "status" } });
+    await vi.waitFor(async () => expect((await agents.view()).activity.some((e) => e.outcome === "ok")).toBe(true));
+    for (let hid = 1; hid <= 300; hid++)
+      for (const l of port.onMessage) l({ hid, request: { token: "x.y", op: "status" } });
+    await vi.waitFor(() => expect(b.posted.filter((m) => (m as { hid?: number }).hid === 300)).toHaveLength(1));
+    await settle();
+    const { activity } = await agents.view();
+    expect(activity.some((e) => e.outcome === "ok")).toBe(true);
+    expect(activity.filter((e) => e.outcome !== "ok").length).toBeLessThanOrEqual(20);
+  });
 });
