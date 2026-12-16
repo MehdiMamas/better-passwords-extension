@@ -1190,6 +1190,8 @@ export default defineBackground(() => {
         return agents.removeClient(String(request.id));
       case "agent-set-origins":
         return agents.setOrigins(String(request.id), Array.isArray(request.origins) ? request.origins.map(String) : []);
+      case "agent-set-permissions":
+        return agents.setPermissions(String(request.id), { save: request.save, codes: request.codes });
       case "agent-set-profile-name":
         return agents.setProfileName(String(request.name));
       case "agent-clear-activity":
@@ -1439,6 +1441,29 @@ export default defineBackground(() => {
           memory.signedInWith(tabId, new URL(origin).hostname, credential.username);
           return true;
         }
+      }
+      return false;
+    },
+    // add-only: a login saved anywhere already is never changed by an agent
+    save: async (tabId, page, login) => {
+      const item = { kind: "login", login: { hostname: page.hostname, ...login } } as const;
+      const plan = await saving.plan(item);
+      if (plan.step === "none") return "no_account";
+      if (plan.step !== "new") return "exists";
+      if (plan.to.state !== "ready") return "locked";
+      const result = await saving.write(plan.to.account, item, "new", { tabId });
+      if (result.status === "locked") return "locked";
+      if (result.status !== "written" || result.update) return "exists";
+      const settled = result.outcome.status === "asking" ? await result.outcome.settle() : result.outcome;
+      return settled.status === "saved" ? "saved" : "declined";
+    },
+    fillCode: async (tabId, origin, code) => {
+      for (const frameId of await pageFrames(tabId)) {
+        const reply = (await relay(tabId, { type: "fill-one-time-code", origin, code }, frameId).catch(
+          () => undefined,
+        )) as { result: string } | undefined;
+        if (reply?.result === "filled") return true;
+        if (reply && reply.result !== "no-fields") return false;
       }
       return false;
     },

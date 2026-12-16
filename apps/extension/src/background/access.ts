@@ -68,6 +68,7 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "agent-remove-client": "ours",
   "agent-set-origins": "ours",
   "agent-set-profile-name": "ours",
+  "agent-set-permissions": "ours",
   "agent-clear-activity": "ours",
   "bitwarden-sign-in": "ours",
   "bitwarden-server": "ours",

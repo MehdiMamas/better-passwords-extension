@@ -45,6 +45,14 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
       status.className = "bad";
     }
   });
+  const permission = (key: "save" | "codes", label: string) => {
+    const box = h("input", { type: "checkbox", checked: client[key] });
+    box.addEventListener(
+      "change",
+      () => void send({ type: "agent-set-permissions", id: client.id, [key]: box.checked }),
+    );
+    return h("label", { class: "row" }, box, label);
+  };
   const remove = h("button", { class: "danger", textContent: "Revoke" });
   remove.addEventListener("click", async () => {
     if (!confirm(`Revoke ${client.name}? Its token stops working at once.`)) return;
@@ -73,6 +81,8 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
     token,
     h("p", { textContent: "Exact sites it may sign in on, one per line (https only, no subdomains):" }),
     origins,
+    permission("save", "May add a new login after signing up there (never changes a saved one)"),
+    permission("codes", "May have a verification code entered there (never sees the digits)"),
     h("div", { class: "row" }, save, remove, status),
   );
 }

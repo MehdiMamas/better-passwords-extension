@@ -53,8 +53,13 @@ function bridge() {
     tabUrl: async () => undefined,
     tabs: async () => [],
     pageAccount: async () => undefined,
-    accounts: accounts as unknown as Pick<Accounts, "logins" | "credential" | "anyUnlocked">,
+    accounts: accounts as unknown as Pick<
+      Accounts,
+      "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode"
+    >,
     fill: async () => false,
+    save: async () => "no_account",
+    fillCode: async () => false,
   });
 }
 

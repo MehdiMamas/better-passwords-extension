@@ -15,6 +15,10 @@ export interface AgentClient {
   tokenHash: string;
   /** Exact origins, such as "https://github.com": no wildcards, no subdomains. */
   origins: string[];
+  /** May add a new login on its origins (add-only, after a sign-up). Off unless the user turns it on. */
+  save?: boolean;
+  /** May have a verification code entered on its origins (never sees the digits). Off unless turned on. */
+  codes?: boolean;
 }
 
 export interface AgentSettings {
@@ -27,6 +31,9 @@ export const AGENT_DEFAULTS: AgentSettings = { enabled: false, clients: [] };
 /** sign_in requests per client per window. */
 export const AGENT_RATE_MAX = 10;
 export const AGENT_RATE_WINDOW_MS = 10 * 60 * 1000;
+/** save and code requests per client per window, each counted on its own. */
+export const AGENT_SAVE_MAX = 5;
+export const AGENT_CODE_MAX = 5;
 /** How long a login listed by `logins` may be signed in with. */
 export const AGENT_CHOICE_MS = 2 * 60 * 1000;
 
@@ -42,6 +49,11 @@ export type AgentError =
   | "rate_limited"
   | "no_login"
   | "username_mismatch"
+  | "not_permitted"
+  | "exists"
+  | "no_account"
+  | "no_code"
+  | "several_codes"
   | "stale_choice"
   | "declined"
   | "fill_failed"
@@ -52,6 +64,9 @@ export type AgentReply =
   | { ok: true; op: "tabs"; tabs: { tabId: number; origin: string }[] }
   | { ok: true; op: "logins"; origin: string; logins: { choice: string; username: string }[] }
   | { ok: true; op: "sign_in"; origin: string; filled: true }
+  | { ok: true; op: "save"; origin: string; saved: true }
+  | { ok: true; op: "code"; origin: string; filled: true }
+  | { ok: false; error: "several_codes"; usernames: string[] }
   | { ok: false; error: AgentError };
 
 /** What the user sees in the activity list: never a username, password, code or token. */
@@ -76,17 +91,26 @@ export interface AgentDeps {
    * a password-only step that would refuse another account's password.
    */
   pageAccount(tabId: number, origin: string): Promise<string | undefined>;
-  accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked">;
+  accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode">;
   /**
    * Fills the tab's sign-in form on `origin`: the top frame and its own-origin frames, each checking
    * its own origin before writing (the popup's fill path, see docs/agent-sign-in.md).
    */
   fill(tabId: number, origin: string, credential: Credential): Promise<boolean>;
+  /**
+   * Adds a new login for the page's site to the account new logins go to, never changing a saved
+   * one. The provider may ask the user first (macOS shows its own sheet).
+   */
+  save(tabId: number, page: URL, login: { username: string; password: string }): Promise<SaveResult>;
+  /** Enters a verification code in the tab's code field on `origin`. */
+  fillCode(tabId: number, origin: string, code: string): Promise<boolean>;
   audit(event: AgentEvent): void;
   hash(token: string): Promise<string>;
   now(): number;
   newChoice(): string;
 }
+
+export type SaveResult = "saved" | "exists" | "locked" | "declined" | "no_account";
 
 interface Choice {
   client: string;
@@ -135,7 +159,9 @@ export class AgentSignIn {
     // only an authenticated client's words reach the activity list, and only known op names
     const op = r.op;
     event.client = known.id;
-    if (op !== "status" && op !== "tabs" && op !== "logins" && op !== "sign_in") return fail("bad_request");
+    if (op !== "status" && op !== "tabs" && op !== "logins" && op !== "sign_in" && op !== "save" && op !== "code") {
+      return fail("bad_request");
+    }
     event.op = op;
 
     if (op === "status") return { ok: true, op: "status", locked: !this.deps.accounts.anyUnlocked };
@@ -156,6 +182,9 @@ export class AgentSignIn {
     if (!known.origins.includes(origin)) return fail("site_not_allowed");
     const page = await this.#pageAt(tabId, origin);
     if (page === "no_tab" || page === "tab_changed") return fail(page);
+
+    if (op === "save") return this.#save(r, known, tabId, origin, page);
+    if (op === "code") return this.#code(r, known, tabId, origin, page);
 
     if (op === "logins") {
       let logins: Awaited<ReturnType<Accounts["logins"]>>;
@@ -215,6 +244,54 @@ export class AgentSignIn {
     return filled ? { ok: true, op: "sign_in", origin, filled: true } : fail("fill_failed");
   }
 
+  /** Adds a login the client just signed up with: never one that exists, never another site's. */
+  async #save(r: Record<string, unknown>, known: AgentClient, tabId: number, origin: string, page: URL) {
+    if (!known.save) return fail("not_permitted");
+    if (!str(r.username) || typeof r.password !== "string" || !r.password || r.password.length > 1024) {
+      return fail("bad_request");
+    }
+    if (!this.#take(`${known.id} save`, AGENT_SAVE_MAX)) return fail("rate_limited");
+    const result = await this.deps.save(tabId, page, { username: r.username, password: r.password });
+    return result === "saved" ? ({ ok: true, op: "save", origin, saved: true } as const) : fail(result);
+  }
+
+  /** Enters a code Better Passwords keeps for this site: never its digits in a reply. */
+  async #code(r: Record<string, unknown>, known: AgentClient, tabId: number, origin: string, page: URL) {
+    if (!known.codes) return fail("not_permitted");
+    if (r.username !== undefined && !str(r.username)) return fail("bad_request");
+    let codes: Awaited<ReturnType<Accounts["oneTimeCodes"]>>;
+    try {
+      codes = await this.deps.accounts.oneTimeCodes(page, { tabId });
+    } catch (error) {
+      return fail(errorOf(error));
+    }
+    // only a code saved for this site (or a parent of it): never one another site's login holds
+    const host = page.hostname;
+    const forSite = codes.filter(({ domain }) => host === domain || host.endsWith(`.${domain}`));
+    const wanted = typeof r.username === "string" ? r.username.trim().toLowerCase() : undefined;
+    const picked = wanted ? forSite.filter((c) => c.username.trim().toLowerCase() === wanted) : forSite;
+    if (picked.length === 0) return fail("no_code");
+    if (picked.length > 1) {
+      return { ok: false, error: "several_codes", usernames: [...new Set(picked.map((c) => c.username))] } as const;
+    }
+    if (!this.#take(`${known.id} code`, AGENT_CODE_MAX)) return fail("rate_limited");
+    let code: string | undefined;
+    try {
+      code = await this.deps.accounts.oneTimeCode(page, (picked[0] as (typeof picked)[number]).ref, { tabId });
+    } catch (error) {
+      return fail(errorOf(error));
+    }
+    if (!code) return fail("no_code");
+    // as before a sign-in: the switch, the client, its site and the tab, all again
+    const still = await this.#authorized(r);
+    if (typeof still === "string") return fail(still);
+    if (!still.origins.includes(origin) || !still.codes) return fail("site_not_allowed");
+    const now = await this.#pageAt(tabId, origin);
+    if (now === "no_tab" || now === "tab_changed") return fail(now);
+    const filled = await this.deps.fillCode(tabId, origin, code).catch(() => false);
+    return filled ? ({ ok: true, op: "code", origin, filled: true } as const) : fail("fill_failed");
+  }
+
   /** The client, if agent sign-in is on, it's authorized with this token, and the request is for this profile. */
   async #authorized(r: Record<string, unknown>): Promise<AgentClient | AgentError> {
     const settings = await this.deps.settings();
@@ -248,11 +325,12 @@ export class AgentSignIn {
     for (const [id, choice] of this.#choices) if (choice.expires <= now) this.#choices.delete(id);
   }
 
-  #take(client: string): boolean {
+  /** One request off `key`'s allowance (a client's sign-ins, saves or codes, each counted alone). */
+  #take(key: string, max = AGENT_RATE_MAX): boolean {
     const now = this.deps.now();
-    const hits = (this.#hits.get(client) ?? []).filter((t) => now - t < AGENT_RATE_WINDOW_MS);
-    if (hits.length >= AGENT_RATE_MAX) return false;
-    this.#hits.set(client, [...hits, now]);
+    const hits = (this.#hits.get(key) ?? []).filter((t) => now - t < AGENT_RATE_WINDOW_MS);
+    if (hits.length >= max) return false;
+    this.#hits.set(key, [...hits, now]);
     return true;
   }
 }

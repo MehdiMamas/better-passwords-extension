@@ -20,7 +20,7 @@ const RETRY_MS = 30_000;
 export interface AgentView {
   enabled: boolean;
   profile: { id: string; name: string };
-  clients: { id: string; name: string; origins: string[] }[];
+  clients: { id: string; name: string; origins: string[]; save: boolean; codes: boolean }[];
   activity: AgentEvent[];
   host: "off" | "connecting" | "connected" | { error: string };
 }
@@ -87,7 +87,13 @@ export class AgentBridge {
     return {
       enabled: settings.enabled,
       profile: await this.#ensureProfile(),
-      clients: settings.clients.map(({ id, name, origins }) => ({ id, name, origins })),
+      clients: settings.clients.map(({ id, name, origins, save, codes }) => ({
+        id,
+        name,
+        origins,
+        save: save === true,
+        codes: codes === true,
+      })),
       activity: [...(await this.#loadActivity())].reverse(),
       host: this.#host,
     };
@@ -127,6 +133,21 @@ export class AgentBridge {
       clients: s.clients.map((c) => (c.id === id ? { ...c, origins: unique } : c)),
     }));
     return unique;
+  }
+
+  /** What a client may do beyond signing in: add new logins, have codes entered. */
+  async setPermissions(
+    id: string,
+    permissions: { save?: boolean | undefined; codes?: boolean | undefined },
+  ): Promise<void> {
+    const save = permissions.save === undefined ? undefined : permissions.save === true;
+    const codes = permissions.codes === undefined ? undefined : permissions.codes === true;
+    await this.#update((s) => ({
+      ...s,
+      clients: s.clients.map((c) =>
+        c.id === id ? { ...c, ...(save === undefined ? {} : { save }), ...(codes === undefined ? {} : { codes }) } : c,
+      ),
+    }));
   }
 
   async setProfileName(name: string): Promise<void> {

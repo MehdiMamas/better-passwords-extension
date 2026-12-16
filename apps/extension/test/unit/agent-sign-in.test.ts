@@ -57,11 +57,18 @@ async function setup(options: Options = {}) {
     },
   ]);
   const accounts = new Accounts([{ account: vault, defaults: async () => DEFAULTS }], memoryStore());
+  vault.keepCodes([
+    { id: "c1", hostname: "example.com", username: "alice", digits: "123456" },
+    { id: "c2", hostname: "example.com", username: "ops", digits: "654321" },
+  ]);
   if (options.unlocked !== false) await vault.unlock.unlock("secret");
   if (options.credential) accounts.credential = options.credential;
 
   const tabs = new Map<number, string>([[1, `${ORIGIN}/login`]]);
   let shownAccount: string | undefined;
+  const saves: { tabId: number; host: string; username: string; password: string }[] = [];
+  const codeFills: { tabId: number; origin: string; code: string }[] = [];
+  let saveResult: import("../../src/background/agent-sign-in.ts").SaveResult = "saved";
   const fills: { tabId: number; origin: string; credential: Credential }[] = [];
   const events: AgentEvent[] = [];
   const replies: AgentReply[] = [];
@@ -80,6 +87,14 @@ async function setup(options: Options = {}) {
     tabUrl: async (id) => tabs.get(id),
     tabs: async () => [...tabs].map(([id, url]) => ({ id, url })),
     pageAccount: async () => shownAccount,
+    save: async (tabId, page, login) => {
+      saves.push({ tabId, host: page.hostname, ...login });
+      return saveResult;
+    },
+    fillCode: async (tabId, origin, code) => {
+      codeFills.push({ tabId, origin, code });
+      return true;
+    },
     accounts,
     fill: async (tabId, origin, credential) => {
       fills.push({ tabId, origin, credential });
@@ -116,6 +131,11 @@ async function setup(options: Options = {}) {
     asCodex,
     list,
     choiceFor,
+    saves,
+    codeFills,
+    setSaveResult: (r: typeof saveResult) => {
+      saveResult = r;
+    },
     showAccount: (username: string | undefined) => {
       shownAccount = username;
     },
@@ -282,6 +302,8 @@ describe("Agent sign-in", () => {
       tabUrl: async (id) => t.tabs.get(id),
       tabs: async () => [],
       pageAccount: async () => undefined,
+      save: async () => "no_account",
+      fillCode: async () => false,
       accounts: t.accounts,
       fill: async () => true,
       audit: () => {},
@@ -387,6 +409,8 @@ describe("Agent sign-in", () => {
         tabUrl: async (id) => t.tabs.get(id),
         tabs: async () => [],
         pageAccount: async () => undefined,
+        save: async () => "no_account",
+        fillCode: async () => false,
         accounts: t.accounts,
         fill,
         audit: () => {},
@@ -411,6 +435,8 @@ describe("Agent sign-in", () => {
       tabUrl: async (id) => t.tabs.get(id),
       tabs: async () => [],
       pageAccount: async () => undefined,
+      save: async () => "no_account",
+      fillCode: async () => false,
       accounts: t.accounts,
       fill: async () => true,
       audit: () => {
@@ -564,6 +590,80 @@ describe("Agent sign-in", () => {
       });
       expect(reads).toBe(0);
       expect(t.fills).toHaveLength(0);
+    });
+  });
+
+  describe("saving a new login", () => {
+    const login = { op: "save", tabId: 1, origin: ORIGIN, username: "new-user", password: "pw-NEW-synthetic" };
+
+    it("is refused until the user lets the client save, then adds the login", async () => {
+      const t = await setup();
+      expect(await t.ask(login)).toEqual({ ok: false, error: "not_permitted" });
+      expect(t.saves).toHaveLength(0);
+      (t.settings.clients[0] as { save?: boolean }).save = true;
+      expect(await t.ask(login)).toEqual({ ok: true, op: "save", origin: ORIGIN, saved: true });
+      expect(t.saves).toEqual([{ tabId: 1, host: "example.com", username: "new-user", password: "pw-NEW-synthetic" }]);
+      expect(JSON.stringify([t.replies, t.events])).not.toContain("pw-NEW-synthetic");
+    });
+
+    it("says so when the login exists, and never saves on a site the client isn't allowed on", async () => {
+      const t = await setup();
+      (t.settings.clients[0] as { save?: boolean }).save = true;
+      t.setSaveResult("exists");
+      expect(await t.ask(login)).toEqual({ ok: false, error: "exists" });
+      t.tabs.set(2, `${OTHER}/sign-up`);
+      expect(await t.ask({ ...login, tabId: 2, origin: OTHER })).toEqual({ ok: false, error: "site_not_allowed" });
+      expect(t.saves).toHaveLength(1);
+    });
+
+    it("needs a username and a password, and is rate limited on its own", async () => {
+      const t = await setup();
+      (t.settings.clients[0] as { save?: boolean }).save = true;
+      expect(await t.ask({ ...login, password: "" })).toEqual({ ok: false, error: "bad_request" });
+      expect(await t.ask({ ...login, username: undefined })).toEqual({ ok: false, error: "bad_request" });
+      for (let i = 0; i < 5; i++) expect(await t.ask(login)).toMatchObject({ ok: true });
+      expect(await t.ask(login)).toEqual({ ok: false, error: "rate_limited" });
+      // sign-ins keep their own allowance
+      const choice = await t.choiceFor("alice");
+      expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toMatchObject({ ok: true });
+    });
+  });
+
+  describe("entering a verification code", () => {
+    const code = { op: "code", tabId: 1, origin: ORIGIN };
+
+    it("is refused until the user allows it, then enters the code without ever replying with it", async () => {
+      const t = await setup();
+      expect(await t.ask({ ...code, username: "alice" })).toEqual({ ok: false, error: "not_permitted" });
+      (t.settings.clients[0] as { codes?: boolean }).codes = true;
+      expect(await t.ask({ ...code, username: "alice" })).toEqual({
+        ok: true,
+        op: "code",
+        origin: ORIGIN,
+        filled: true,
+      });
+      expect(t.codeFills).toEqual([{ tabId: 1, origin: ORIGIN, code: "123456" }]);
+      expect(JSON.stringify([t.replies, t.events])).not.toMatch(/123456|654321/);
+    });
+
+    it("asks which account when several codes fit, and says when none does", async () => {
+      const t = await setup();
+      (t.settings.clients[0] as { codes?: boolean }).codes = true;
+      expect(await t.ask(code)).toEqual({ ok: false, error: "several_codes", usernames: ["alice", "ops"] });
+      expect(await t.ask({ ...code, username: "nobody" })).toEqual({ ok: false, error: "no_code" });
+      expect(t.codeFills).toHaveLength(0);
+    });
+
+    it("enters nothing if the client was revoked while the code was read", async () => {
+      const t = await setup();
+      (t.settings.clients[0] as { codes?: boolean }).codes = true;
+      const read = t.accounts.oneTimeCode.bind(t.accounts);
+      t.accounts.oneTimeCode = async (...args) => {
+        t.settings.clients.splice(0, 1);
+        return read(...args);
+      };
+      expect(await t.ask({ ...code, username: "alice" })).toEqual({ ok: false, error: "unauthorized" });
+      expect(t.codeFills).toHaveLength(0);
     });
   });
 });
