@@ -48,9 +48,9 @@ What is enforceable, and what this proposal enforces:
 
 The resulting guarantee, stated honestly: **a compromised or prompt-injected agent can at most obtain, one fill at a time, rate-limited and logged, the passwords of the logins on origins the user explicitly allowed for that client, and only while the vault is unlocked (and, where the provider asks, only with the user's Touch ID).** It can never list or read other sites' logins, and never get a secret through the protocol itself.
 
-### Open question: the fill itself
+### The fill itself
 
-`AgentDeps.fill` is an interface only. Today every fill starts from a click in our menu or popup: a content script, a frame, a menu that was genuinely visible. A background-initiated fill has none of that, so the wiring PR must decide which frame and fields are filled (proposal: the top frame and own-origin frames only, never another site's frame, visible fields only), and must keep the content script's own origin check before writing a value. Until that exists, the guarantee below is the module's, not the extension's.
+`AgentDeps.fill` is an interface only; the wiring PR implements it with the popup's own fill path, which already fills from the background without a click in the page: `pageFrames(tabId)` (the top frame and its own-origin frames) and `fillCredentials(expectedOrigin, username, password)` injected into each, which refuses unless the frame's own `location.origin` still equals the expected origin and writes only visible fields. It does **not** use `sameSiteFrames` or the "Fill anyway" path (`deliberate`, other sites' frames, added in 2.10.1): those rest on the user picking a login for that page, which an agent request isn't. On Firefox, where the user now chooses which sites the extension can access (2.10.0), a site without access is refused before anything else, the same way the extension already can't fill it. Until the wiring lands, the guarantee above is the module's, not the extension's.
 
 ### Risks that remain
 
@@ -73,7 +73,7 @@ The decision module is transport-agnostic. Options, cheapest first:
 ## 4. Proposed steps
 
 1. This RFC and the decision module (this PR). Agree on the boundary.
-2. Settings page section (off by default): authorize, list and revoke clients, per-client origins, activity list. Wire `AgentSignIn` into the background with a fill path (the open question above). Update docs/threat-model.md with the new trust boundary. E2E tests with the fake helper.
+2. Settings page section (off by default): authorize, list and revoke clients, per-client origins, activity list. Wire `AgentSignIn` into the background with the popup's fill path (see "The fill itself"). Update docs/threat-model.md with the new trust boundary. E2E tests with the fake helper.
 3. The native host and a reference CLI/MCP adapter, in its own package, not bundled into the store builds' required parts.
 4. Later, separately, only if agreed: session recovery, verification codes, add-only account creation.
 
