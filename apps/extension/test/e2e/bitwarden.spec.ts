@@ -382,7 +382,7 @@ test.describe("next to Apple Passwords", () => {
 
     const popup = await context.newPage();
     await popup.goto(popupUrl);
-    await expect(popup.getByLabel(words("save_new_logins_to"))).toHaveValue("apple");
+    await expect(popup.getByLabel(words("save_new_logins_to"), { exact: true })).toHaveValue("apple");
   });
 
   test("says which manager each login is from, and unlocks the other from the menu", async ({ context, siteUrl }) => {
