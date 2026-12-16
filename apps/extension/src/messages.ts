@@ -378,6 +378,11 @@ export interface Settings {
   saveNewCardsTo: string;
   /** The same for new passkeys. */
   saveNewPasskeysTo: string;
+  /**
+   * Sites (host names, covering their subdomains) where nothing is offered or filled: no menu, icons
+   * or save card. The popup still lists logins.
+   */
+  neverOfferOn: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -397,6 +402,7 @@ export const DEFAULT_SETTINGS: Settings = {
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
+  neverOfferOn: [],
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */
@@ -438,6 +444,8 @@ export interface LoginsResult {
   linked?: string;
   /** A local http page the user allowed filling on: it isn't secure (docs/local-http.md). */
   insecure?: true;
+  /** The user asked for nothing to be offered on this site (Settings.neverOfferOn). */
+  neverOffer?: true;
   /** The page asks for a passkey on its username field: the ones saved for it (docs/passkeys.md). */
   passkeys?: PasskeyRef[];
 }

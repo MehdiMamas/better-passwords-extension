@@ -54,6 +54,7 @@ import {
   type SignInState,
   type Status,
 } from "@/src/messages.ts";
+import { MAX_NEVER_OFFER, neverOffersOn, onlyHosts } from "@/src/never-offer.ts";
 import { PasskeyCards } from "@/src/passkeys/cards.ts";
 import { PasskeyRequests } from "@/src/passkeys/requests.ts";
 import { usePasskeyScripts } from "@/src/passkeys/scripts.ts";
@@ -518,6 +519,7 @@ export default defineBackground(() => {
     aliases,
     hideMyEmailConsent: hasHideMyEmailConsent,
     tabUrl,
+    topUrl,
   });
 
   // A bank's sign-in in a service's frame, such as Plaid's (docs/bank-connections.md)
@@ -775,6 +777,7 @@ export default defineBackground(() => {
     if (changes.hideMyEmail && !(await hasHideMyEmailConsent())) {
       throw new Error(t("error_hme_permissions"));
     }
+    if ((changes.neverOfferOn?.length ?? 0) > MAX_NEVER_OFFER) throw new Error(t("error_never_offer_full"));
     const before = await getSettings();
     const settings = { ...before, ...changes };
     // what older versions kept here stays, for the accounts to start from (see accountsStore)
@@ -851,6 +854,14 @@ export default defineBackground(() => {
       }
       if (request.type === "generated-form-gone") {
         void memory.generatedFormGone(tabId, hostname, request.username);
+        return null;
+      }
+      // a site the user wants left alone gets no save card either
+      if (
+        (request.type === "login-sent" || request.type === "card-sent") &&
+        hostname &&
+        (await neverHere(tabId, hostname))
+      ) {
         return null;
       }
       if (request.type === "login-sent") {
@@ -1509,6 +1520,21 @@ function hostnameOf(url: string): string | undefined {
   }
 }
 
+/** The tab's own address (not a sign-in frame's): what a site the user wants left alone is judged by. */
+async function topUrl(tabId: number): Promise<URL | undefined> {
+  const { url } = await browser.tabs.get(tabId);
+  return url && URL.canParse(url) ? new URL(url) : undefined;
+}
+
+/** Whether the page at `hostname`, or the tab it's in, is a site the user wants left alone. */
+async function neverHere(tabId: number, hostname: string): Promise<boolean> {
+  const { neverOfferOn } = await getSettings();
+  // the usual case: nothing on the list, so no need to look up the tab
+  if (neverOfferOn.length === 0) return false;
+  const top = await topUrl(tabId).catch(() => undefined);
+  return neverOffersOn(neverOfferOn, hostname) || (top !== undefined && neverOffersOn(neverOfferOn, top.hostname));
+}
+
 async function tabUrl(tabId: number): Promise<URL | undefined> {
   const tab = await browser.tabs.get(tabId);
   return signInFrames.get(tabId) ?? fillableUrl(tab.url);
@@ -1521,6 +1547,7 @@ async function getSettings(): Promise<Settings> {
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(settings as Partial<Settings> | undefined) };
   // kept per account now (see accountsStore)
   for (const key of LEGACY_ACCOUNT_SETTINGS) delete merged[key];
+  merged.neverOfferOn = Array.isArray(merged.neverOfferOn) ? onlyHosts(merged.neverOfferOn) : [];
   return merged as unknown as Settings;
 }
 

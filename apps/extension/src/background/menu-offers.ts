@@ -19,6 +19,7 @@ import type {
   OneTimeCodesResult,
   Settings,
 } from "../messages.ts";
+import { neverOffersOn } from "../never-offer.ts";
 import {
   allowsSpecialCharacters,
   generatePassword,
@@ -46,6 +47,8 @@ export interface MenuOffersDeps {
   hideMyEmailConsent(): Promise<boolean>;
   /** The address a tab's fills are for: its page's, or its sign-in frame's (undefined: not fillable). */
   tabUrl(tabId: number): Promise<URL | undefined>;
+  /** The tab's own address (not a sign-in frame's), for the sites the user wants left alone. */
+  topUrl(tabId: number): Promise<URL | undefined>;
 }
 
 export class MenuOffers {
@@ -91,6 +94,8 @@ export class MenuOffers {
     const url = fillableUrl(pageUrl);
     const settings = await this.deps.settings();
     if (!url) return { show: "none" };
+    // the one place every field's menu, icon and save asks: a site the user wants left alone
+    if (await this.#neverHere(tabId, url, settings)) return { show: "none" };
     // "when signing in" covers login fields, "when signing up" new-password and email fields
     // (an email field that may sign in lists the site's saved logins too, "when signing in")
     const enabled =
@@ -138,6 +143,14 @@ export class MenuOffers {
     return { show: "logins" };
   }
 
+  /** Whether the page, or the tab's page it's a frame of, is a site the user asked to be left alone on. */
+  async #neverHere(tabId: number, page: URL, settings: Settings): Promise<boolean> {
+    if (settings.neverOfferOn.length === 0) return false;
+    if (neverOffersOn(settings.neverOfferOn, page.hostname)) return true;
+    const top = await this.deps.topUrl(tabId).catch(() => undefined);
+    return top !== undefined && neverOffersOn(settings.neverOfferOn, top.hostname);
+  }
+
   /**
    * What a payment form's field shows: the saved cards, or unlocking an account that has some. Only
    * accounts that keep cards count (Apple Passwords doesn't), and a form is left alone when there's
@@ -180,11 +193,17 @@ export class MenuOffers {
    * The tab's logins: a login of another site linked to the tab first, then the one chosen on
    * this sign-in's previous step, then the rest.
    */
-  async logins(
-    tabId: number,
-  ): Promise<{ hostname?: string; logins: LoginRef[]; chosen?: string; linked?: string; insecure?: true }> {
+  async logins(tabId: number): Promise<{
+    hostname?: string;
+    logins: LoginRef[];
+    chosen?: string;
+    linked?: string;
+    insecure?: true;
+    neverOffer?: true;
+  }> {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return { logins: [] };
+    const neverOffer = await this.#neverHere(tabId, url, await this.deps.settings());
     let logins: LoginRef[] = await this.deps.accounts.logins(url, { tabId });
     const linked = this.deps.memory.linkedLogin(tabId, url.hostname);
     if (linked) {
@@ -199,6 +218,7 @@ export class MenuOffers {
       ...(first.length > 0 && current ? { chosen: current.ref } : {}),
       ...(linked ? { linked: linked.ref } : {}),
       ...(isInsecure(url) ? { insecure: true as const } : {}),
+      ...(neverOffer ? { neverOffer: true as const } : {}),
     };
   }
 

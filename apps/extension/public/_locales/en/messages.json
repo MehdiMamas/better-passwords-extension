@@ -2057,5 +2057,44 @@
   },
   "sb_open_lead": {
     "message": "Open it to see your databases here."
+  },
+  "popup_never_offer_here": {
+    "message": "Don't offer on $SITE$",
+    "description": "A link in the settings that turns suggestions off for the open site. $SITE$: its website address.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_never_offer_note": {
+    "message": "Suggestions are turned off on $SITE$: nothing is offered or filled there by itself.",
+    "description": "Said under the logins of a site the user turned suggestions off on. $SITE$: its website address.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_never_offer_again": {
+    "message": "Offer suggestions on this site again",
+    "description": "A button under that note."
+  },
+  "popup_never_offer_list": {
+    "message": "Sites without suggestions",
+    "description": "The heading of the list of sites the user turned suggestions off on."
+  },
+  "popup_never_offer_remove": {
+    "message": "Offer suggestions on $SITE$ again",
+    "description": "Names the Remove button of a site in that list. $SITE$: its website address.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_never_offer_full": {
+    "message": "The list of sites without suggestions is full. Remove one first.",
+    "description": "Shown when adding a site to that list would pass its limit."
   }
 }

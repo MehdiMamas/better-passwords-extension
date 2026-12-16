@@ -65,6 +65,7 @@ async function offersFor({
     aliases: { state: vi.fn(async () => ({ state: "ready" as const, addresses: ["kept@icloud.com"] })) },
     hideMyEmailConsent: async () => consent,
     tabUrl: async () => (tabUrl === null ? undefined : new URL(tabUrl)),
+    topUrl: async () => (tabUrl === null ? undefined : new URL(tabUrl)),
   } satisfies MenuOffersDeps;
   return { offers: new MenuOffers(deps as unknown as MenuOffersDeps), account, deps, memory };
 }
