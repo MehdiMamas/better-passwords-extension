@@ -44,7 +44,8 @@ export type AgentError =
   | "no_login"
   | "stale_choice"
   | "declined"
-  | "fill_failed";
+  | "fill_failed"
+  | "failed";
 
 export type AgentReply =
   | { ok: true; op: "status"; locked: boolean }
@@ -68,7 +69,10 @@ export interface AgentDeps {
   /** The tab's URL as the browser reports it now, or undefined if there's no such tab. */
   tabUrl(tabId: number): Promise<string | undefined>;
   accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked">;
-  /** Fills through the same path as a human's fill, which checks the origin again in the page. */
+  /**
+   * Fills the tab's sign-in form on `origin`. Which frame and fields, and how the page's own origin
+   * check runs, is the open wiring question in docs/agent-sign-in.md.
+   */
   fill(tabId: number, origin: string, credential: Credential): Promise<boolean>;
   audit(event: AgentEvent): void;
   hash(token: string): Promise<string>;
@@ -85,6 +89,11 @@ interface Choice {
 }
 
 const fail = (error: AgentError): AgentReply => ({ ok: false, error });
+/** A provider's refusal as the client sees it: locked, gone, or (anything else) not given. */
+const errorOf = (error: unknown): AgentError => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "locked" ? "locked" : code === "not-found" ? "no_login" : "declined";
+};
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 512;
 
 export class AgentSignIn {
@@ -97,45 +106,46 @@ export class AgentSignIn {
 
   async handle(request: unknown): Promise<AgentReply> {
     const r = (request && typeof request === "object" ? request : {}) as Record<string, unknown>;
-    const op = typeof r.op === "string" ? r.op.slice(0, 32) : "?";
-    let client: string | undefined;
-    let origin: string | undefined;
-    const done = (reply: AgentReply): AgentReply => {
-      this.deps.audit({
-        at: this.deps.now(),
-        op,
-        outcome: reply.ok ? "ok" : reply.error,
-        ...(client ? { client } : {}),
-        ...(origin ? { origin } : {}),
-      });
-      return reply;
-    };
+    const event: Omit<AgentEvent, "at" | "outcome"> = { op: "?" };
+    let reply: AgentReply;
+    try {
+      reply = await this.#handle(r, event);
+    } catch {
+      // anything unexpected (settings, hashing, the tab lookup) refuses rather than half-acts
+      reply = fail("failed");
+    }
+    try {
+      this.deps.audit({ ...event, at: this.deps.now(), outcome: reply.ok ? "ok" : reply.error });
+    } catch {}
+    return reply;
+  }
 
-    const settings = await this.deps.settings();
-    if (!settings.enabled) return done(fail("disabled"));
-    if (!str(r.client) || !str(r.token) || !str(r.profile)) return done(fail("bad_request"));
-    const known = settings.clients.find((c) => c.id === r.client);
-    if (!known || known.tokenHash !== (await this.deps.hash(r.token))) return done(fail("unauthorized"));
-    client = known.id;
-    if (r.profile !== this.deps.profile) return done(fail("wrong_profile"));
+  async #handle(r: Record<string, unknown>, event: Omit<AgentEvent, "at" | "outcome">): Promise<AgentReply> {
+    const known = await this.#authorized(r);
+    if (typeof known === "string") return fail(known);
+    // only an authenticated client's words reach the activity list, and only known op names
+    const op = r.op;
+    event.client = known.id;
+    if (op !== "status" && op !== "logins" && op !== "sign_in") return fail("bad_request");
+    event.op = op;
 
-    if (op === "status") return done({ ok: true, op: "status", locked: !this.deps.accounts.anyUnlocked });
-    if (op !== "logins" && op !== "sign_in") return done(fail("bad_request"));
-    if (typeof r.tabId !== "number" || !Number.isInteger(r.tabId) || !str(r.origin)) return done(fail("bad_request"));
+    if (op === "status") return { ok: true, op: "status", locked: !this.deps.accounts.anyUnlocked };
+    if (typeof r.tabId !== "number" || !Number.isInteger(r.tabId) || !str(r.origin)) return fail("bad_request");
     const tabId = r.tabId;
-    origin = r.origin;
-
-    // the tab must be on exactly the origin the client named, and that origin authorized for it
+    const origin = r.origin;
+    // an authorized client's refused origins are worth showing the user too
+    event.origin = origin;
+    // the allowlist first, so a client can't probe which origins other tabs are on
+    if (!known.origins.includes(origin)) return fail("site_not_allowed");
     const page = await this.#pageAt(tabId, origin);
-    if (page === "no_tab" || page === "tab_changed") return done(fail(page));
-    if (!known.origins.includes(origin)) return done(fail("site_not_allowed"));
+    if (page === "no_tab" || page === "tab_changed") return fail(page);
 
     if (op === "logins") {
       let logins: Awaited<ReturnType<Accounts["logins"]>>;
       try {
         logins = await this.deps.accounts.logins(page, { tabId });
-      } catch {
-        return done(fail("locked"));
+      } catch (error) {
+        return fail(errorOf(error));
       }
       this.#forgetExpired();
       const now = this.deps.now();
@@ -153,31 +163,47 @@ export class AgentSignIn {
           });
           return { choice, username: login.username };
         });
-      return done({ ok: true, op: "logins", origin, logins: listed });
+      return { ok: true, op: "logins", origin, logins: listed };
     }
 
     // sign_in: a choice this client listed for this tab and origin, not yet used or expired
-    if (!str(r.choice)) return done(fail("bad_request"));
+    if (!str(r.choice)) return fail("bad_request");
     this.#forgetExpired();
     const choice = this.#choices.get(r.choice);
     if (!choice || choice.client !== known.id || choice.tabId !== tabId || choice.origin !== origin) {
-      return done(fail("stale_choice"));
+      return fail("stale_choice");
     }
+    if (!this.#take(known.id)) return fail("rate_limited");
     this.#choices.delete(r.choice);
-    if (!this.#take(known.id)) return done(fail("rate_limited"));
 
     let credential: Credential;
     try {
       // the provider may ask the user first (Touch ID) and may say no
       credential = await this.deps.accounts.credential(page, choice.ref, { tabId });
     } catch (error) {
-      return done(fail((error as { code?: string }).code === "locked" ? "locked" : "declined"));
+      return fail(errorOf(error));
     }
-    // the read can take as long as a Touch ID prompt: check the tab again right before filling
+    // the read can take as long as a Touch ID prompt: while it was up the user may have turned
+    // this off, revoked the client or its origin, or the tab may have moved. Check it all again.
+    const still = await this.#authorized(r);
+    if (typeof still === "string") return fail(still);
+    if (!still.origins.includes(origin)) return fail("site_not_allowed");
     const now = await this.#pageAt(tabId, origin);
-    if (now === "no_tab" || now === "tab_changed") return done(fail(now));
+    if (now === "no_tab" || now === "tab_changed") return fail(now);
     const filled = await this.deps.fill(tabId, origin, credential).catch(() => false);
-    return done(filled ? { ok: true, op: "sign_in", origin, filled: true } : fail("fill_failed"));
+    return filled ? { ok: true, op: "sign_in", origin, filled: true } : fail("fill_failed");
+  }
+
+  /** The client, if agent sign-in is on, it's authorized with this token, and the request is for this profile. */
+  async #authorized(r: Record<string, unknown>): Promise<AgentClient | AgentError> {
+    const settings = await this.deps.settings();
+    if (!settings.enabled) return "disabled";
+    if (!str(r.client) || !str(r.token) || !str(r.profile)) return "bad_request";
+    const known = settings.clients.find((c) => c.id === r.client);
+    if (!known || known.tokenHash !== (await this.deps.hash(r.token))) return "unauthorized";
+    // a guard against a request routed to the wrong browser profile, not against an attacker
+    if (r.profile !== this.deps.profile) return "wrong_profile";
+    return known;
   }
 
   /** Forgets every listed login: on lock, on revoking a client, on turning agent sign-in off. */

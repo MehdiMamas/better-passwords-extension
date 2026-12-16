@@ -9,6 +9,7 @@ import {
   AGENT_CHOICE_MS,
   AGENT_DEFAULTS,
   AGENT_RATE_MAX,
+  AGENT_RATE_WINDOW_MS,
   type AgentEvent,
   type AgentReply,
   type AgentSettings,
@@ -19,6 +20,8 @@ import { MemoryAccount } from "../support/memory-account.ts";
 const DEFAULTS: AccountSettings = { lockOnScreenLock: false, touchId: true, lockAfterMinutes: 0, passkeys: true };
 const ORIGIN = "https://example.com";
 const TOKEN = "synthetic-client-token";
+const CODEX_TOKEN = "synthetic-codex-token";
+const OTHER = "https://other.example";
 const PASSWORDS = ["pw-ALICE-synthetic", "pw-OPS-synthetic", "pw-SIBLING-synthetic"];
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -65,7 +68,10 @@ async function setup(options: Options = {}) {
   let next = 0;
   const settings: AgentSettings = options.settings ?? {
     enabled: true,
-    clients: [{ id: "claude-code", name: "Claude Code", tokenHash: sha(TOKEN), origins: [ORIGIN] }],
+    clients: [
+      { id: "claude-code", name: "Claude Code", tokenHash: sha(TOKEN), origins: [ORIGIN] },
+      { id: "codex", name: "Codex", tokenHash: sha(CODEX_TOKEN), origins: [ORIGIN, OTHER] },
+    ],
   };
   const agent = new AgentSignIn({
     settings: async () => settings,
@@ -86,6 +92,8 @@ async function setup(options: Options = {}) {
     replies.push(reply);
     return reply;
   };
+  const asCodex = (request: Record<string, unknown>) =>
+    agent.handle({ client: "codex", token: CODEX_TOKEN, profile: "profile-1", ...request });
   const list = () => ask({ op: "logins", tabId: 1, origin: ORIGIN });
   const choiceFor = async (username: string) => {
     const reply = await list();
@@ -102,6 +110,7 @@ async function setup(options: Options = {}) {
     replies,
     settings,
     ask,
+    asCodex,
     list,
     choiceFor,
     tick: (ms: number) => {
@@ -177,6 +186,19 @@ describe("Agent sign-in", () => {
     expect(await t.ask({ op: "logins", tabId: 1, origin: ORIGIN, profile: "profile-2" })).toEqual({
       ok: false,
       error: "wrong_profile",
+    });
+  });
+
+  it("doesn't tell a client which origin a tab is on unless it's allowed there", async () => {
+    const t = await setup();
+    // tab 1 is on example.com, tab 9 doesn't exist: both answer as any disallowed origin does
+    expect(await t.ask({ op: "logins", tabId: 1, origin: "https://bank.example" })).toEqual({
+      ok: false,
+      error: "site_not_allowed",
+    });
+    expect(await t.ask({ op: "logins", tabId: 9, origin: "https://bank.example" })).toEqual({
+      ok: false,
+      error: "site_not_allowed",
     });
   });
 
@@ -272,6 +294,123 @@ describe("Agent sign-in", () => {
     ).toEqual({ ok: false, error: "stale_choice" });
   });
 
+  it("won't let one client sign in with a login another client listed", async () => {
+    const t = await setup();
+    const choice = await t.choiceFor("alice");
+    expect(await t.asCodex({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toEqual({
+      ok: false,
+      error: "stale_choice",
+    });
+    // its own listing works
+    const listed = await t.asCodex({ op: "logins", tabId: 1, origin: ORIGIN });
+    const own = listed.ok && listed.op === "logins" ? listed.logins[0]?.choice : undefined;
+    expect((await t.asCodex({ op: "sign_in", tabId: 1, origin: ORIGIN, choice: own })).ok).toBe(true);
+  });
+
+  it("won't use a login listed for one origin on another the client is also allowed on", async () => {
+    const t = await setup();
+    const listed = await t.asCodex({ op: "logins", tabId: 1, origin: ORIGIN });
+    const choice = listed.ok && listed.op === "logins" ? listed.logins[0]?.choice : undefined;
+    t.tabs.set(1, `${OTHER}/login`);
+    expect(await t.asCodex({ op: "sign_in", tabId: 1, origin: OTHER, choice })).toEqual({
+      ok: false,
+      error: "stale_choice",
+    });
+    expect(t.fills).toEqual([]);
+  });
+
+  it("forgets listed logins when told to (lock, revoke, turned off)", async () => {
+    const t = await setup();
+    const choice = await t.choiceFor("alice");
+    t.agent.forget();
+    expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toEqual({
+      ok: false,
+      error: "stale_choice",
+    });
+  });
+
+  it("stops a sign-in when the user revokes the client or turns this off during Touch ID", async () => {
+    for (const change of ["revoke", "disable", "drop origin"] as const) {
+      let settings: AgentSettings | undefined;
+      const t = await setup({
+        credential: async () => {
+          if (!settings) throw new Error("not set up");
+          if (change === "revoke") settings.clients = settings.clients.filter((c) => c.id !== "claude-code");
+          if (change === "disable") settings.enabled = false;
+          if (change === "drop origin") for (const c of settings.clients) c.origins = [];
+          return { username: "alice", password: PASSWORDS[0] as string };
+        },
+      });
+      settings = t.settings;
+      const choice = await t.choiceFor("alice");
+      const reply = await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice });
+      expect(reply.ok, change).toBe(false);
+      expect(t.fills, change).toEqual([]);
+    }
+  });
+
+  it("only fills origins the extension would fill for a person, even if a client is allowed there", async () => {
+    const plainHttp = "http://intranet.example";
+    const t = await setup({
+      settings: {
+        enabled: true,
+        clients: [{ id: "claude-code", name: "Claude Code", tokenHash: sha(TOKEN), origins: [plainHttp, ORIGIN] }],
+      },
+    });
+    t.tabs.set(4, `${plainHttp}/login`);
+    expect(await t.ask({ op: "logins", tabId: 4, origin: plainHttp })).toEqual({ ok: false, error: "tab_changed" });
+    expect((await t.list()).ok).toBe(true);
+  });
+
+  it("says a login is gone if it was deleted after listing", async () => {
+    const t = await setup({
+      credential: () => Promise.reject(Object.assign(new Error("gone"), { code: "not-found" })),
+    });
+    const choice = await t.choiceFor("alice");
+    expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toEqual({ ok: false, error: "no_login" });
+  });
+
+  it("reports a fill that didn't take, or threw", async () => {
+    for (const fill of [async () => false, () => Promise.reject(new Error("no form"))]) {
+      const t = await setup();
+      const agent = new AgentSignIn({
+        settings: async () => t.settings,
+        profile: "profile-1",
+        tabUrl: async (id) => t.tabs.get(id),
+        accounts: t.accounts,
+        fill,
+        audit: () => {},
+        hash: async (s) => sha(s),
+        now: () => 0,
+        newChoice: () => "only",
+      });
+      const base = { client: "claude-code", token: TOKEN, profile: "profile-1", tabId: 1, origin: ORIGIN };
+      await agent.handle({ ...base, op: "logins" });
+      expect(await agent.handle({ ...base, op: "sign_in", choice: "only" })).toEqual({
+        ok: false,
+        error: "fill_failed",
+      });
+    }
+  });
+
+  it("refuses, rather than half-acting, when something unexpected fails", async () => {
+    const t = await setup();
+    const agent = new AgentSignIn({
+      settings: () => Promise.reject(new Error("storage gone")),
+      profile: "profile-1",
+      tabUrl: async (id) => t.tabs.get(id),
+      accounts: t.accounts,
+      fill: async () => true,
+      audit: () => {
+        throw new Error("log full");
+      },
+      hash: async (s) => sha(s),
+      now: () => 0,
+      newChoice: () => "x",
+    });
+    expect(await agent.handle({ op: "status" })).toEqual({ ok: false, error: "failed" });
+  });
+
   it("says when the vault is locked, and never unlocks it", async () => {
     const t = await setup({ unlocked: false });
     expect(await t.ask({ op: "status" })).toEqual({ ok: true, op: "status", locked: true });
@@ -305,6 +444,29 @@ describe("Agent sign-in", () => {
       ok: false,
       error: "rate_limited",
     });
+  });
+
+  it("counts sign-ins per client, and lets them again once the window passes", async () => {
+    const t = await setup();
+    for (let i = 0; i < AGENT_RATE_MAX; i++) {
+      const choice = await t.choiceFor("alice");
+      await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice });
+    }
+    const listed = await t.asCodex({ op: "logins", tabId: 1, origin: ORIGIN });
+    const codexChoice = listed.ok && listed.op === "logins" ? listed.logins[0]?.choice : undefined;
+    expect((await t.asCodex({ op: "sign_in", tabId: 1, origin: ORIGIN, choice: codexChoice })).ok).toBe(true);
+
+    t.tick(AGENT_RATE_WINDOW_MS);
+    const choice = await t.choiceFor("alice");
+    expect((await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).ok).toBe(true);
+  });
+
+  it("keeps a caller without a valid token from writing into the activity list", async () => {
+    const t = await setup();
+    await t.ask({ op: "<b>Signed in to your bank</b>", token: "guessed", origin: "https://spoof.example" });
+    expect(t.events.map(({ client, op, origin, outcome }) => ({ client, op, origin, outcome }))).toEqual([
+      { client: undefined, op: "?", origin: undefined, outcome: "unauthorized" },
+    ]);
   });
 
   it("logs each request with its client, origin and outcome", async () => {
