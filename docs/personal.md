@@ -9,7 +9,7 @@ This fork's `main` is upstream Better Passwords plus changes kept for one person
 - Firefox: an unsigned build only loads as a temporary add-on, so Firefox stays on the store version.
 
 ## Updates
-Every 6 hours the extension looks for a newer `personal-v*` release. `bp-agent` downloads it from this repo only, checks GitHub's SHA-256 digest, and unpacks it beside the loaded folder. It's swapped in at the next restart that loses nothing (the same rule store updates follow, `src/updates.ts`), or when you press the popup's update button. See `src/background/personal-update.ts` and `packages/agent/src/ops.ts`.
+Every 6 hours the extension looks for a newer `personal-v*` release. `bp-agent` downloads it from this repo only, checks GitHub's SHA-256 digest, and unpacks it beside the loaded folder. It's swapped in at the next restart that loses nothing (the same rule store updates follow, `src/updates.ts`), or when you press the popup's update button. See `src/background/personal-update.ts` and `packages/agent/src/ops.ts`. After the installer replaces bp-agent itself, restart your browsers so their hosts all run the new version.
 
 ## Agent sign-in
 Popup → "Agents…": turn it on, add a program (its token shows once; give it to `bp-agent token set`), list the exact https sites it may use, and optionally let it add new logins or enter codes there. Then:

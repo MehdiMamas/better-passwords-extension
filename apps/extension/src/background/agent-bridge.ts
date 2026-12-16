@@ -15,6 +15,8 @@ import {
 export const AGENT_HOST = "app.betterpasswords.agent";
 const ACTIVITY_MAX = 200;
 const FAILURES_PER_MINUTE = 20;
+/** Failures anyone who can open the socket can cause without a valid token. */
+const TOKENLESS = new Set(["unauthorized", "disabled", "bad_request"]);
 const RETRY_MS = 30_000;
 
 /** What the settings page shows: never a token or its hash. */
@@ -165,7 +167,9 @@ export class AgentBridge {
       this.#activity = [];
       await browser.storage.local.set({ agentActivity: [] });
     });
-    await this.#writes;
+    const run = this.#writes;
+    this.#writes = run.catch(() => {});
+    await run;
   }
 
   async #settings(): Promise<AgentSettings> {
@@ -211,7 +215,7 @@ export class AgentBridge {
   #audit(event: AgentEvent): void {
     // a local process can send failing requests without any token: keep at most a few a minute, so
     // they can't push the real events out of the list
-    if (event.outcome !== "ok") {
+    if (TOKENLESS.has(event.outcome)) {
       const now = Date.now();
       this.#failures = this.#failures.filter((at) => now - at < 60_000);
       if (this.#failures.length >= FAILURES_PER_MINUTE) return;

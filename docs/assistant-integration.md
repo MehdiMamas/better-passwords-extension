@@ -45,6 +45,10 @@ Save and verification codes are separate opt-ins per client and are off by defau
 | `declined` | The user or the provider refused (for example Touch ID cancelled) | Stop and tell the user |
 | `rate_limited` | Over 10 sign-ins in 10 minutes for this client | Wait; don't loop |
 | `fill_failed` | No fillable login form on the page | Check the page is the login form, then retry once |
+| `username_mismatch` | The login's username changed between listing and sign-in | Call `bp_logins` again |
+| `wrong_profile` | The request named a profile this browser isn't | Use a profile from `choose_profile` |
+| `not_permitted` | This client isn't allowed that operation (save or codes are opt-in) | Stop; it needs the user's opt-in |
+| `bad_request` / `failed` | Malformed request, or an unexpected error | Don't retry in a loop; report it |
 | `choose_profile` | Several browser profiles are connected | Pass `profile` from the list |
 | `timeout` | No answer in 90 s (often waiting for Touch ID) | Ask the user, then retry |
 
@@ -62,6 +66,10 @@ For the EOB errand:
 6. The worker goes to claims or EOBs and downloads the PDFs into a folder the user chose.
 
 The assistant never reads the password field, never runs script in the page to read it, and never stores cookies or tokens from the session.
+
+## After updating bp-agent
+
+Restart every browser that uses it. A browser still running the old host can't join the new one (the new host asks for the relay key, and on Windows the pipe's name changed), so its profile won't show to agents until it restarts.
 
 ## Limits
 

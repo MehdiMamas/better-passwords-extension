@@ -18,7 +18,7 @@ One program, four modes:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| Socket / pipe | `~/Library/Application Support/Better Passwords/agent.sock` | `$XDG_RUNTIME_DIR/better-passwords/agent.sock`, else `~/.config/better-passwords/agent.sock` | `\\.\pipe\better-passwords-agent-<USERNAME>` |
+| Socket / pipe | `~/Library/Application Support/Better Passwords/agent.sock` | `$XDG_RUNTIME_DIR/better-passwords/agent.sock`, else `~/.config/better-passwords/agent.sock` | `\\.\pipe\better-passwords-agent-<hash of the relay key>` |
 | Token | `~/Library/Application Support/Better Passwords/agent-token` | `~/.config/better-passwords/agent-token` | `%APPDATA%\Better Passwords\agent-token` |
 | Installed binary | `~/Library/Application Support/Better Passwords/bin/bp-agent` | not installed by `install` | `%LOCALAPPDATA%\Better Passwords\bin\bp-agent.exe` |
 

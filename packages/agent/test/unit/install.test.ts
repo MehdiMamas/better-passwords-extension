@@ -100,6 +100,13 @@ describe("paths", () => {
     expect(pipe).toMatch(/^\\\\\.\\pipe\\better-passwords-agent-[0-9a-f]{32}$/);
     expect(socketPath("win32", { BP_AGENT_HOME: home, APPDATA: home })).toBe(pipe);
     expect(relayKey("win32", { APPDATA: home })).toMatch(/^[0-9a-f]{64}$/);
+    // an empty key file (a crash in an older version) is replaced, never used as the key
+    const broken = mkdtempSync(join(tmpdir(), "bp-paths-"));
+    mkdirSync(join(broken, "Better Passwords"));
+    writeFileSync(join(broken, "Better Passwords", "relay-key"), "");
+    const fixed = relayKey("win32", { APPDATA: broken });
+    expect(fixed).toMatch(/^[0-9a-f]{64}$/);
+    expect(relayKey("win32", { APPDATA: broken })).toBe(fixed);
     if (process.platform !== "win32")
       expect(statSync(join(home, "Better Passwords", "relay-key")).mode & 0o077).toBe(0);
     expect(tokenPath("win32", { APPDATA: "C:\\A" })).toContain("Better Passwords");

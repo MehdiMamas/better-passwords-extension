@@ -998,9 +998,10 @@ export default defineBackground(() => {
         const { unlock } = accounts.pairingCode(request.account);
         await unlock.requestCode(request.fresh ?? false);
         // personal build, Windows: bp-agent reads the code iCloud shows and it's entered for the user;
-        // the code box stays, for when it can't. Only from the toolbar popup (no tab, not the inline
-        // menu): a page can't frame or click it, so a user is there when pairing happens
-        const fromPopup = caller.kind === "page" && caller.tabId === undefined && !caller.menu;
+        // the code box stays, for when it can't. Only from our own pages (popup, its window, setup),
+        // never the inline menu, the one extension page that sits inside a web page
+        // top-level only: a site could frame one of our pages, but never make it a whole tab
+        const fromPopup = caller.kind === "page" && !caller.menu && (caller.frameId ?? 0) === 0;
         if (personal && fromPopup && (await personalSettings()).autoReadPin) {
           void browser.runtime
             .sendNativeMessage(AGENT_HOST, { type: "read_pin" })

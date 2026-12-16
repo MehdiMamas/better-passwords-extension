@@ -2,7 +2,7 @@
 // and BP_AGENT_SOCKET the socket or pipe, so tests never touch the real ones.
 
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -27,18 +27,37 @@ export function dataDir(platform: Platform = platformOf(), env: Env = process.en
 
 /**
  * A random key in a file only this user can read, made on first use. Peer hosts prove with it that
- * they are one, and on Windows it names the pipe, so other users can neither find nor squat it.
+ * they are one, and on Windows it names the pipe: other users can't guess the name to create it first.
  */
 export function relayKey(platform: Platform = platformOf(), env: Env = process.env): string {
   const dir = dataDir(platform, env);
   const file = join(dir, "relay-key");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const read = () => {
+    try {
+      const key = readFileSync(file, "utf8").trim();
+      return /^[0-9a-f]{64}$/.test(key) ? key : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const existing = read();
+  if (existing) return existing;
+  // written whole to a temp file, then linked into place: a host starting at the same moment
+  // either sees no file or a complete one, never an empty one
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
+  writeFileSync(tmp, randomBytes(32).toString("hex"), { mode: 0o600 });
   try {
-    writeFileSync(file, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+    linkSync(tmp, file);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    // EEXIST: another host won the race (keep its key); otherwise a broken file is replaced
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST" || !read()) renameSync(tmp, file);
+  } finally {
+    rmSync(tmp, { force: true });
   }
-  return readFileSync(file, "utf8").trim();
+  const key = read();
+  if (!key) throw new Error("relay key unreadable");
+  return key;
 }
 
 export function socketPath(platform: Platform = platformOf(), env: Env = process.env): string {

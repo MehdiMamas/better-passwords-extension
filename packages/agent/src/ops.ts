@@ -73,7 +73,15 @@ async function locked(dir: string, work: () => Promise<OpReply>): Promise<OpRepl
 }
 
 // by full path, and without blocking: the host keeps relaying while the reader waits for the window
-const defaultReadPin = () =>
+let reading: Promise<string | undefined> | undefined;
+// one reader at a time: each click on "send code" would otherwise start another 15-second scan
+const defaultReadPin = () => {
+  reading ??= scanForPin().finally(() => {
+    reading = undefined;
+  });
+  return reading;
+};
+const scanForPin = () =>
   new Promise<string | undefined>((done) => {
     const ps = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const child = spawn(ps, ["-NoProfile", "-NonInteractive", "-Command", "-"], { windowsHide: true, timeout: 20_000 });
