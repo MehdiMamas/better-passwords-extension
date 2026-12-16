@@ -74,6 +74,7 @@ import { platform } from "@/src/platform.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { SaveCards } from "@/src/saving/save-cards.ts";
+import { applySync, pullFromSync, pushToSync } from "@/src/settings-sync.ts";
 import { toolbarAction } from "@/src/toolbar.ts";
 import { PendingUpdate } from "@/src/updates.ts";
 import {
@@ -116,6 +117,12 @@ export default defineBackground(() => {
   // goes with it (unlocked accounts, open menus); a call now and then keeps it, as Manifest V2 did
   if (import.meta.env.FIREFOX) setInterval(() => void browser.runtime.getPlatformInfo().catch(() => {}), 20_000);
   localizeBitwarden();
+  // the settings that follow the browser profile (src/settings-sync.ts): pulled before anything reads them
+  settingsReady = Promise.resolve(
+    browser.storage.sync ? pullFromSync(browser.storage.local, browser.storage.sync) : false,
+  )
+    .catch(() => false)
+    .then(() => undefined);
   // the companion app is Mac only; elsewhere it's never asked, nor offered
   const companion = new Companion(undefined, undefined, async () => (await platform()) === "mac");
   /** What a Bitwarden account asks the companion app for Touch ID. */
@@ -519,6 +526,13 @@ export default defineBackground(() => {
       await browser.alarms.create(RENEW_ICLOUD, { delayInMinutes: 5, periodInMinutes: 24 * 60 });
     }
   }
+  browser.storage.onChanged.addListener((changes, area) => {
+    const incoming = area === "sync" ? changes.settings?.newValue : undefined;
+    if (incoming === undefined) return;
+    void applySync(browser.storage.local, incoming).then(async (changed) => {
+      if (changed) await syncContextMenu((await getSettings()).contextMenu);
+    });
+  });
   void getSettings().then((settings) => syncHideMyEmail(settings.hideMyEmail));
 
   // What fields' menus offer (see MenuOffers)
@@ -793,6 +807,7 @@ export default defineBackground(() => {
     // what older versions kept here stays, for the accounts to start from (see accountsStore)
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
+    void pushToSync(browser.storage.sync, changes);
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
     if (settings.contextMenu !== before.contextMenu) await syncContextMenu(settings.contextMenu);
     return settings;
@@ -1671,7 +1686,11 @@ async function tabUrl(tabId: number): Promise<URL | undefined> {
 
 const unlockableView = ({ state }: { state: AccountState }) => !CANT_UNLOCK.includes(state);
 
+/** Settled once the profile's settings have been pulled to this computer's (see settings-sync.ts). */
+let settingsReady: Promise<void> = Promise.resolve();
+
 async function getSettings(): Promise<Settings> {
+  await settingsReady;
   const { settings } = await browser.storage.local.get("settings");
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(settings as Partial<Settings> | undefined) };
   // kept per account now (see accountsStore)
