@@ -1,6 +1,6 @@
 # Agent sign-in (RFC, proof of concept)
 
-Status: **proposal** for [#70](https://github.com/fanckush/better-passwords-extension/issues/70). Nothing here ships: the only code is a pure decision module (`apps/extension/src/background/agent-sign-in.ts`) and its unit tests. No entrypoint imports it, no permission or setting is added, and the built Chromium and Firefox packages are byte-identical with and without it.
+Status: **proposal** for [#70](https://github.com/fanckush/better-passwords-extension/issues/70). The branch offered upstream (`agent-signin-rfc`) has only the pure decision module and its tests. This fork's personal build (docs/personal.md) also wires it up: the settings page `agents.html` (from the popup's "Agents…"), the native-host link `src/background/agent-bridge.ts`, and the local program `packages/agent` (`bp-agent`: relay, CLI, MCP server). Beyond the RFC, the personal build adds `tabs`, add-only `save` and `code` (each off per client until the user turns it on) and the fixed-account check.
 
 The goal: a program the user runs on their own computer (Claude Code, Codex) can ask Better Passwords to sign in on a tab, **without the program ever receiving the password**, and only where the user said it may.
 
