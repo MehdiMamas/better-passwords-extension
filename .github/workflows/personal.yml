@@ -33,8 +33,10 @@ jobs:
         id: base
         run: |
           git fetch --quiet --tags https://github.com/fanckush/better-passwords-extension.git 'refs/tags/extension-v*:refs/tags/extension-v*'
-          tag=$(git tag --list 'extension-v*' --sort=-v:refname --merged HEAD | grep -v -- '-' | head -1)
-          echo "version=${tag#extension-v}" >> "$GITHUB_OUTPUT"
+          # newest stable upstream release in this history (betas have a dash after the number)
+          version=$(git tag --list 'extension-v*' --sort=-v:refname --merged HEAD | sed 's/^extension-v//' | grep -v -- '-' | head -1)
+          [ -n "$version" ] || { echo "no upstream extension-v* tag found" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build the ZIPs
         working-directory: apps/extension
         env:
