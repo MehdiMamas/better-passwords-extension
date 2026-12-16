@@ -21,6 +21,8 @@ describe("host: routing", () => {
   it("sends a client's request to the only extension and answers under the client's id", async () => {
     const endpoint = tmpEndpoint();
     const b = await browser(endpoint, A);
+    // the hello is answered, so the extension shows "connected" before any request
+    await until(() => b.ready);
     b.answer = () => ({ ok: true, op: "status", locked: false });
     const reply = await ask(endpoint, { id: "x", token: "t0k", op: "status" });
     expect(reply).toEqual({ id: "x", ok: true, op: "status", locked: false });

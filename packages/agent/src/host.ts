@@ -197,6 +197,8 @@ export class Host {
       if (!i) return;
       this.#local = i;
       this.#sendRole();
+      // so the extension can show "connected" before any request comes
+      this.#toExtension({ type: "ready" });
     } else if (typeof m.hid === "number" && isObj(m.reply)) {
       if (this.#upstream) this.#upstream.write(line({ hid: m.hid, reply: m.reply }));
       else this.#settle(m.hid, "local", m.reply);

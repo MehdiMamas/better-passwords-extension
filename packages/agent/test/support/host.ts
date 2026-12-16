@@ -21,6 +21,8 @@ export class FakeBrowser {
   /** What the extension answers; undefined means it stays silent. */
   answer: (request: Obj) => Obj | undefined = (r) => ({ ok: true, op: r.op });
   exited = false;
+  /** The host answered the hello. */
+  ready = false;
   host: Host;
 
   constructor(
@@ -30,7 +32,11 @@ export class FakeBrowser {
   ) {
     const dec = new NativeDecoder();
     this.stdout.on("data", (chunk: Buffer) => {
-      for (const m of dec.push(chunk) as { hid: number; request: Obj }[]) {
+      for (const m of dec.push(chunk) as { hid: number; request: Obj; type?: string }[]) {
+        if (m.type === "ready") {
+          this.ready = true;
+          continue;
+        }
         this.received.push(m);
         const reply = this.answer(m.request);
         if (reply) this.send({ hid: m.hid, reply });
