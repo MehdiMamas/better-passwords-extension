@@ -24,6 +24,7 @@ import {
   type Status,
   send,
 } from "@/src/messages.ts";
+import { neverOffersOn, withNeverOffer, withoutNeverOffer } from "@/src/never-offer.ts";
 import { computerName, platform } from "@/src/platform.ts";
 import {
   appleOptionsUsable,
@@ -703,13 +704,19 @@ async function showHome(status: Status, mine: number, error?: string) {
     body = searchCard({ tabId, page: result, pageLogins, unlocked });
   }
 
+  // a site the user turned suggestions off on: the list stays, with a way back
+  const neverNote =
+    result.neverOffer && result.hostname
+      ? neverOfferNote(result.hostname, (await send({ type: "get-settings" })).neverOfferOn)
+      : null;
+
   const justSetUp = settingUp;
   const allSet = justSetUp ? h("p", { class: "card padded all-set" }, icon(CHECK), t("popup_all_set")) : null;
 
   const hostname = result.hostname ?? (tabId === undefined ? undefined : await siteOf(tabId));
   const codes = tabId === undefined || !result.hostname ? null : await oneTimeCodes(tabId);
   const unconfirmed = await unconfirmedPasswords(tabId);
-  const settings = await footer(status, tabId);
+  const settings = await footer(status, tabId, hostname);
   if (mine !== turn) return;
   if (justSetUp) settingUp = false;
   show(
@@ -718,6 +725,7 @@ async function showHome(status: Status, mine: number, error?: string) {
     extensionUpdate(status.extensionUpdate),
     codes,
     body,
+    neverNote,
     // while locked there's no list to put it in
     anyUnlocked || !allowLine ? null : h("section", { class: "card" }, allowLine),
     anyUnlocked || !siteLine ? null : h("section", { class: "card" }, siteLine),
@@ -732,6 +740,21 @@ async function showHome(status: Status, mine: number, error?: string) {
   // the box to type in: the search, or the unlock that's open
   if (expanded !== undefined) focusUnlock();
   else app.querySelector<HTMLInputElement>(".search")?.focus();
+}
+
+function neverOfferNote(hostname: string, sites: string[]) {
+  const again = h("button", { class: "secondary small", textContent: t("popup_never_offer_again") });
+  again.addEventListener("click", () => {
+    void send({ type: "set-settings", settings: { neverOfferOn: withoutNeverOffer(sites, hostname) } })
+      .then(() => refresh())
+      .catch((e) => refresh(messageOf(e)));
+  });
+  return h(
+    "section",
+    { class: "card padded" },
+    h("p", { class: "hint", textContent: t("popup_never_offer_note", { site: hostname }) }),
+    h("div", { class: "actions" }, again),
+  );
 }
 
 /** The tab's site, for the heading while nothing is unlocked to list its logins. */
@@ -1409,7 +1432,7 @@ async function fill(tabId: number, ref: string) {
 }
 
 /** The options that are on/off switches. */
-type Toggle = Exclude<keyof Settings, (typeof SAVE_TO_SETTING)[SaveKind]>;
+type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 type AccountToggle = "lockOnScreenLock" | "touchId" | "passkeys";
 
 type Option<K extends string> = (key: K, label: string, detail?: string, disabled?: boolean) => HTMLElement;
@@ -1439,7 +1462,7 @@ function toggleFor<K extends string>(
 }
 
 /** `tabId`: the tab the popup is for, so an account's app opens at its site. */
-async function footer(status: Status, tabId?: number) {
+async function footer(status: Status, tabId?: number, hostname?: string) {
   const settings: Settings = await send({ type: "get-settings" });
   const option = toggleFor<Toggle>(settings, async (key, on) => {
     if (key === "hideMyEmail" && on && !(await requestHideMyEmailConsent())) return false;
@@ -1517,6 +1540,7 @@ async function footer(status: Status, tabId?: number) {
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),
     iCloud,
+    neverOfferSites(settings.neverOfferOn, hostname),
     // the companion app is Mac only; elsewhere there's nothing to offer
     ...(!showsCompanion(status)
       ? []
@@ -1533,6 +1557,37 @@ async function footer(status: Status, tabId?: number) {
     accountsSection(status, settings, accountOption, tabId),
     // nothing unlocked: nothing to lock
     ...(status.accounts.some((a) => a.state === "unlocked") ? [h("hr"), h("div", { class: "actions end" }, lock)] : []),
+  );
+}
+
+/** The sites nothing is offered on: this one's switch, and each entry with a way to take it off. */
+function neverOfferSites(sites: string[], hostname?: string) {
+  const change = (next: string[]) =>
+    void send({ type: "set-settings", settings: { neverOfferOn: next } })
+      .then(() => refresh())
+      .catch((e) => refresh(messageOf(e)));
+  const add =
+    hostname && !neverOffersOn(sites, hostname)
+      ? h("button", { class: "link", textContent: t("popup_never_offer_here", { site: hostname }) })
+      : null;
+  add?.addEventListener("click", () => change(withNeverOffer(sites, hostname as string)));
+  const rows = sites.map((site) => {
+    const remove = h("button", {
+      class: "link",
+      textContent: t("remove"),
+      title: t("popup_never_offer_remove", { site }),
+      attrs: { "aria-label": t("popup_never_offer_remove", { site }) },
+    });
+    remove.addEventListener("click", () => change(sites.filter((other) => other !== site)));
+    return h("li", { class: "account-head" }, h("span", { textContent: site }), remove);
+  });
+  return h(
+    "div",
+    {},
+    add,
+    rows.length > 0
+      ? h("div", {}, h("p", { class: "hint", textContent: t("popup_never_offer_list") }), h("ul", {}, ...rows))
+      : null,
   );
 }
 

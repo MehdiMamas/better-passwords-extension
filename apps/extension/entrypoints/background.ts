@@ -56,6 +56,7 @@ import {
   type SignInState,
   type Status,
 } from "@/src/messages.ts";
+import { neverOffersOn } from "@/src/never-offer.ts";
 import { PasskeyCards } from "@/src/passkeys/cards.ts";
 import { PasskeyRequests } from "@/src/passkeys/requests.ts";
 import { usePasskeyScripts } from "@/src/passkeys/scripts.ts";
@@ -855,6 +856,14 @@ export default defineBackground(() => {
         void memory.generatedFormGone(tabId, hostname, request.username);
         return null;
       }
+      // a site the user wants left alone gets no save card either
+      if (
+        (request.type === "login-sent" || request.type === "card-sent") &&
+        hostname &&
+        neverOffersOn((await getSettings()).neverOfferOn, hostname)
+      ) {
+        return null;
+      }
       if (request.type === "login-sent") {
         memory.loginSent(tabId, caller.frameId, hostname, request.username, request.password);
         return null;
@@ -1568,6 +1577,7 @@ async function getSettings(): Promise<Settings> {
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(settings as Partial<Settings> | undefined) };
   // kept per account now (see accountsStore)
   for (const key of LEGACY_ACCOUNT_SETTINGS) delete merged[key];
+  if (!Array.isArray(merged.neverOfferOn)) merged.neverOfferOn = [];
   return merged as unknown as Settings;
 }
 
