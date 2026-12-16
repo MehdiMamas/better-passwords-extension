@@ -2057,5 +2057,22 @@
   },
   "sb_open_lead": {
     "message": "Open it to see your databases here."
+  },
+  "command_fill_login": {
+    "message": "Fill the page's next saved login",
+    "description": "The keyboard shortcut's name in the browser's extension shortcuts page."
+  },
+  "popup_shortcut": {
+    "message": "Press $KEYS$ to fill a login; again for the next one.",
+    "description": "Under the settings. $KEYS$: the keyboard shortcut, as the browser writes it.",
+    "placeholders": {
+      "keys": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_shortcut_none": {
+    "message": "Set a keyboard shortcut to fill a login in your browser's extension shortcuts.",
+    "description": "Under the settings, when no keys are set for the fill shortcut."
   }
 }

@@ -1517,6 +1517,7 @@ async function footer(status: Status, tabId?: number) {
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),
     iCloud,
+    await shortcutLine(),
     // the companion app is Mac only; elsewhere there's nothing to offer
     ...(!showsCompanion(status)
       ? []
@@ -1534,6 +1535,16 @@ async function footer(status: Status, tabId?: number) {
     // nothing unlocked: nothing to lock
     ...(status.accounts.some((a) => a.state === "unlocked") ? [h("hr"), h("div", { class: "actions end" }, lock)] : []),
   );
+}
+
+/** The keys that fill the page's next login, as the browser has them now. */
+async function shortcutLine() {
+  const all = await Promise.resolve(browser.commands?.getAll()).catch(() => undefined);
+  const keys = all?.find((c) => c.name === "fill-login")?.shortcut;
+  return h("p", {
+    class: "hint",
+    textContent: keys ? t("popup_shortcut", { keys }) : t("popup_shortcut_none"),
+  });
 }
 
 function openIcon() {
