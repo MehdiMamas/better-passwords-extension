@@ -47,6 +47,8 @@ export interface MenuOffersDeps {
   hideMyEmailConsent(): Promise<boolean>;
   /** The address a tab's fills are for: its page's, or its sign-in frame's (undefined: not fillable). */
   tabUrl(tabId: number): Promise<URL | undefined>;
+  /** The tab's own address (not a sign-in frame's), for the sites the user wants left alone. */
+  topUrl(tabId: number): Promise<URL | undefined>;
 }
 
 export class MenuOffers {
@@ -145,7 +147,7 @@ export class MenuOffers {
   async #neverHere(tabId: number, page: URL, settings: Settings): Promise<boolean> {
     if (settings.neverOfferOn.length === 0) return false;
     if (neverOffersOn(settings.neverOfferOn, page.hostname)) return true;
-    const top = await this.deps.tabUrl(tabId).catch(() => undefined);
+    const top = await this.deps.topUrl(tabId).catch(() => undefined);
     return top !== undefined && neverOffersOn(settings.neverOfferOn, top.hostname);
   }
 
@@ -201,7 +203,7 @@ export class MenuOffers {
   }> {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return { logins: [] };
-    const neverOffer = neverOffersOn((await this.deps.settings()).neverOfferOn, url.hostname);
+    const neverOffer = await this.#neverHere(tabId, url, await this.deps.settings());
     let logins: LoginRef[] = await this.deps.accounts.logins(url, { tabId });
     const linked = this.deps.memory.linkedLogin(tabId, url.hostname);
     if (linked) {

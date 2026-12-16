@@ -13,6 +13,12 @@ describe("sites nothing is offered on", () => {
     expect(neverOffersOn(["login.example.com"], "example.com")).toBe(false);
   });
 
+  it("ignores case and a trailing dot, in the list and in the host", () => {
+    expect(neverOffersOn(["Example.COM."], "login.example.com")).toBe(true);
+    expect(neverOffersOn(["example.com"], "login.example.com.")).toBe(true);
+    expect(withNeverOffer([], "Example.com.")).toEqual(["example.com"]);
+  });
+
   it("takes a site back off with every entry that covers it", () => {
     expect(withoutNeverOffer(["example.com", "other.org"], "a.example.com")).toEqual(["other.org"]);
     expect(withNeverOffer(["example.com"], "Example.com")).toEqual(["example.com"]);
@@ -32,14 +38,19 @@ describe("sites nothing is offered on", () => {
     );
     await accounts.ready;
     const page = "https://login.example.com/";
+    let top = page;
     const offers = (neverOfferOn: string[]) =>
       new MenuOffers({
         accounts,
         memory: {},
         settings: async () => ({ ...DEFAULT_SETTINGS, neverOfferOn }),
         tabUrl: async () => new URL(page),
+        topUrl: async () => new URL(top),
       } as unknown as MenuOffersDeps);
     expect((await offers(["example.com"]).forField(1, page, "login")).show).toBe("none");
     expect((await offers(["other.org"]).forField(1, page, "login")).show).toBe("logins");
+    // a sign-in frame of another host inside a page the user turned suggestions off on
+    top = "https://shop.example.org/";
+    expect((await offers(["example.org"]).forField(1, "https://pay.bank.test/", "login")).show).toBe("none");
   });
 });

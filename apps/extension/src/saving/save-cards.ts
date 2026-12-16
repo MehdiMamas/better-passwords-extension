@@ -14,7 +14,7 @@
 // one unlocking (here or from the toolbar) may show the item is saved already.
 
 import type { SaveOutcome } from "../accounts/types.ts";
-import type { ContentMessage, SaveCardAnswer, SaveCardDetails } from "../messages.ts";
+import type { ContentMessage, SaveCardAnswer, SaveCardDetails, Settings } from "../messages.ts";
 import { type AskPlan, NOT_SAVED, type SaveFlow, type SavePrompt } from "./offer-save.ts";
 import { type Destination, offersNever, type SavePlan, type WriteResult } from "./plan.ts";
 
@@ -28,8 +28,8 @@ export interface SaveCardsDeps {
     get(kind: SaveFlow["kind"]): Promise<string[]>;
     add(kind: SaveFlow["kind"], hostname: string): Promise<void>;
   };
-  /** The setting saveWithoutAsking: a new login goes to the account the card would name, unasked. */
-  saveWithoutAsking?(): Promise<boolean>;
+  /** Whether a new login may go to `account` without asking (see mayUnasked). */
+  saveWithoutAsking?(account: string): Promise<boolean>;
   /** Asks the user to unlock an account (the toolbar popup opens to it). */
   unlock(account: string): Promise<void>;
   /** Calls back when an account's status changes. */
@@ -48,6 +48,18 @@ interface Timing {
   doneMs: number;
   /** More of it after an unlock: the popup it was unlocked in is closing over it. */
   afterUnlockMs: number;
+}
+
+/** Saves without asking, at most this many for a site in an hour: past it the card asks again. */
+const UNASKED_PER_HOUR = 3;
+const HOUR_MS = 60 * 60_000;
+
+/**
+ * Whether the setting saveWithoutAsking lets a new login go to `account`: only when the user picked
+ * that account in "Save new logins to", never the first in their order by default (docs/saving.md).
+ */
+export function mayUnasked(settings: Pick<Settings, "saveWithoutAsking" | "saveNewLoginsTo">, account: string) {
+  return settings.saveWithoutAsking && settings.saveNewLoginsTo !== "" && settings.saveNewLoginsTo === account;
 }
 
 const TIMING: Timing = { answerMs: 2 * 60_000, loadMs: 30_000, pollMs: 250, doneMs: 2_000, afterUnlockMs: 1_500 };
@@ -81,6 +93,8 @@ export class SaveCards {
   /** Cards that ended but are still on screen (saying how it went), with their tab: they still resize. */
   readonly #ended = new Map<string, number>();
   readonly #timing: Timing;
+  /** When each site's saves without asking were made, for the hourly cap. */
+  readonly #unasked = new Map<string, number[]>();
 
   constructor(private readonly deps: SaveCardsDeps) {
     this.#timing = { ...TIMING, ...deps.timing };
@@ -191,12 +205,18 @@ export class SaveCards {
    */
   async #saveUnasked(flow: SaveFlow, plan: AskPlan): Promise<{ outcome: SaveOutcome } | undefined> {
     if (flow.kind !== "login" || plan.step !== "new" || plan.to.state !== "ready") return undefined;
-    if (!(await this.deps.saveWithoutAsking?.().catch(() => false))) return undefined;
+    if (!(await this.deps.saveWithoutAsking?.(plan.to.account).catch(() => false))) return undefined;
+    // a page that keeps sending new logins can't fill the vault without the user seeing a card
+    const recent = (this.#unasked.get(flow.hostname) ?? []).filter((at) => Date.now() - at < HOUR_MS);
+    this.#unasked.set(flow.hostname, recent);
+    if (recent.length >= UNASKED_PER_HOUR) return undefined;
     const subject = flow.subject(plan);
     if (subject.kind !== "login" || !subject.username) return undefined;
     try {
       const result = await flow.write(plan.to.account, "new");
-      return result.status === "written" ? { outcome: result.outcome } : undefined;
+      if (result.status !== "written") return undefined;
+      recent.push(Date.now());
+      return { outcome: result.outcome };
     } catch {
       return undefined;
     }

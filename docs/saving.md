@@ -43,7 +43,7 @@ A provider that asks the user itself (macOS, `LoginSaving.asksFirst`) gets the i
 
 ## Saving without asking
 
-The setting `saveWithoutAsking` (off by default) skips the question for a **new login with a username** whose plan names an **unlocked** account we ask for: it's written there at once, and the card only says "Saved in …" for a moment (`SaveCards.#saveUnasked`). That is rule 1 as before: the account is the one the card would have named, which the setting's label says ("Save new logins to"). It never applies to a changed password, a login without a username, a locked or unavailable account, or a site chosen as "Never for This Site"; and a write that doesn't go through as new (it locked, or turned out saved with something else) shows the card as usual.
+The setting `saveWithoutAsking` (off by default) skips the question for a **new login with a username** whose plan names the **unlocked account the user picked** in "Save new logins to" (an unset default, the first in their order, doesn't count), at most 3 a site an hour: it's written there at once, and the card only says "Saved in …" for a moment (`SaveCards.#saveUnasked`). That is rule 1 as before: the account is the one the card would have named, which the setting's label says ("Save new logins to"). It never applies to a changed password, a login without a username, a locked or unavailable account, or a site chosen as "Never for This Site"; and a write that doesn't go through as new (it locked, or turned out saved with something else) shows the card as usual.
 
 ## The card
 

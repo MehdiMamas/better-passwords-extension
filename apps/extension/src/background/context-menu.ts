@@ -16,7 +16,8 @@ export type MenuItem = (typeof MENU_ITEMS)[keyof typeof MENU_ITEMS];
 /** The part of the browser's menus API used here. */
 export interface Menus {
   removeAll(): Promise<void>;
-  create(item: { id: string; title: string; contexts: string[] }): unknown;
+  /** Resolves once made; a duplicate id is the caller's to ignore. */
+  create(item: { id: string; title: string; contexts: string[] }): Promise<void>;
   update(id: string, change: { visible: boolean }): Promise<void>;
 }
 
@@ -32,10 +33,10 @@ export interface ContextMenuDeps {
   login(tabId: number): Promise<LoginRef | undefined>;
   /** The login's username and password (macOS may ask for Touch ID). */
   credential(tabId: number, ref: string): Promise<{ username: string; password: string }>;
-  /** The tab's verification code, if its login has one. */
-  code(tabId: number): Promise<string | undefined>;
-  /** Whether the tab's login has a verification code, without reading it. */
-  hasCode(tabId: number): Promise<boolean>;
+  /** The verification code of the login `username` on the tab, if it has one. */
+  code(tabId: number, username: string): Promise<string | undefined>;
+  /** Whether that login has a verification code, without reading it. */
+  hasCode(tabId: number, username: string): Promise<boolean>;
   /** Puts it on the clipboard and has it cleared later; false when it can't be cleared there. */
   copy(text: string): Promise<boolean>;
   /** The contexts the browser has for editable fields. */
@@ -45,24 +46,35 @@ export interface ContextMenuDeps {
 export class ContextMenu {
   constructor(private readonly deps: ContextMenuDeps) {}
 
-  /** Makes the menu (replacing what was there), or takes it away. */
-  async sync(on: boolean): Promise<void> {
+  #chain: Promise<void> = Promise.resolve();
+
+  /** Makes the menu (replacing what was there), or takes it away. One change at a time. */
+  sync(on: boolean): Promise<void> {
+    this.#chain = this.#chain.then(() => this.#sync(on)).catch(() => {});
+    return this.#chain;
+  }
+
+  async #sync(on: boolean): Promise<void> {
     const { menus, title, contexts } = this.deps;
     await menus.removeAll();
     if (!on) return;
     for (const id of Object.values(MENU_ITEMS)) {
-      // the code's item shows once the tab's login is known to have one (see showCode)
-      menus.create({ id, title: title(id), contexts });
+      // a duplicate id (a browser that kept the item) is no reason to lose the rest
+      await menus.create({ id, title: title(id), contexts }).catch(() => {});
     }
+    // the code's item shows once the page's login is known to have one (see showCode)
     await menus.update(MENU_ITEMS.code, { visible: false }).catch(() => {});
   }
 
-  /** Shows "Copy verification code" only where the tab's login has a code. */
+  /** Shows "Copy verification code" only where the page's login has a code. */
   async showCode(tabId: number): Promise<void> {
-    const visible = await this.deps.allowed(tabId).then(
-      (ok) => ok && this.deps.hasCode(tabId),
-      () => false,
-    );
+    const visible = await this.deps
+      .allowed(tabId)
+      .then(async (ok) => {
+        const login = ok && (await this.deps.login(tabId));
+        return login ? this.deps.hasCode(tabId, login.username) : false;
+      })
+      .catch(() => false);
     await this.deps.menus.update(MENU_ITEMS.code, { visible }).catch(() => {});
   }
 
@@ -71,14 +83,14 @@ export class ContextMenu {
     if (!(await this.deps.allowed(tabId))) return;
     if (id === MENU_ITEMS.fill) return void (await this.deps.fill(tabId));
     if (!(await mayCopy)) return;
+    const login = await this.deps.login(tabId);
+    if (!login) return;
     if (id === MENU_ITEMS.code) {
-      const code = await this.deps.code(tabId);
+      const code = await this.deps.code(tabId, login.username);
       if (code) await this.deps.copy(code);
       return;
     }
     if (id !== MENU_ITEMS.username && id !== MENU_ITEMS.password) return;
-    const login = await this.deps.login(tabId);
-    if (!login) return;
     const { username, password } = await this.deps.credential(tabId, login.ref);
     await this.deps.copy(id === MENU_ITEMS.username ? username : password);
   }

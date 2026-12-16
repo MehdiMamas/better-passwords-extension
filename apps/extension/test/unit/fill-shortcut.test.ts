@@ -12,15 +12,24 @@ const login = (ref: string, elsewhere = false): LoginRef => ({
 
 function shortcut({ url = "https://example.com/", never = [] as string[], unlocked = true } = {}) {
   let page = url;
+  let frame: string | undefined;
+  let order = [login("one"), login("near", true), login("two")];
   const deps = {
-    tabUrl: async () => new URL(page),
+    tabUrl: async () => new URL(frame ?? page),
+    topUrl: async () => new URL(page),
     settings: async () => ({ ...DEFAULT_SETTINGS, neverOfferOn: never }),
-    logins: async () => ({ logins: [login("one"), login("near", true), login("two")] }),
+    logins: async () => ({ logins: [...order] }),
     fill: vi.fn(async (_tab: number, _ref: string) => "filled"),
     anyUnlocked: () => unlocked,
     openPopup: vi.fn(async () => {}),
   } satisfies FillShortcutDeps;
-  return { shortcut: new FillShortcut(deps), deps, go: (to: string) => (page = to) };
+  return {
+    shortcut: new FillShortcut(deps),
+    deps,
+    go: (to: string) => (page = to),
+    inFrame: (to: string) => (frame = to),
+    reorder: (refs: string[]) => (order = refs.map((ref) => login(ref))),
+  };
 }
 
 describe("the fill shortcut", () => {
@@ -50,6 +59,23 @@ describe("the fill shortcut", () => {
     const { shortcut: s, deps } = shortcut({ unlocked: false });
     expect(await s.run(1)).toBe("locked");
     expect(deps.openPopup).toHaveBeenCalled();
+    expect(deps.fill).not.toHaveBeenCalled();
+  });
+
+  it("keeps cycling when filling a first step moves that login to the top of the list", async () => {
+    const { shortcut: s, deps, reorder } = shortcut();
+    await s.run(1);
+    reorder(["two", "one"]);
+    await s.run(1);
+    reorder(["two", "one"]);
+    await s.run(1);
+    expect(deps.fill.mock.calls.map(([, ref]) => ref)).toEqual(["one", "two", "one"]);
+  });
+
+  it("does nothing when the tab's own page is a site left alone, even for a frame of another host", async () => {
+    const { shortcut: s, deps, inFrame } = shortcut({ never: ["example.com"] });
+    inFrame("https://pay.bank.test/");
+    expect(await s.run(1)).toBe("nothing");
     expect(deps.fill).not.toHaveBeenCalled();
   });
 });

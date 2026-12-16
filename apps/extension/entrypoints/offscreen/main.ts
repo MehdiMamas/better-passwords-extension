@@ -4,7 +4,8 @@
 import { CLEAR_CLIPBOARD_MESSAGE, WRITE_CLIPBOARD_MESSAGE, writeEmptyClipboard } from "@/src/clipboard.ts";
 
 browser.runtime.onMessage.addListener((message: { type?: unknown; text?: unknown }, sender, sendResponse) => {
-  if (sender.id !== browser.runtime.id) return false;
+  // only the background, never a page's frame of ours
+  if (sender.id !== browser.runtime.id || sender.tab) return false;
   if (message.type === CLEAR_CLIPBOARD_MESSAGE) sendResponse(writeEmptyClipboard(document));
   else if (message.type === WRITE_CLIPBOARD_MESSAGE && typeof message.text === "string") {
     sendResponse(writeEmptyClipboard(document, message.text));

@@ -4,7 +4,7 @@ import type { Card } from "../../src/accounts/types.ts";
 import type { ContentMessage, SaveCardDetails } from "../../src/messages.ts";
 import { offerSave } from "../../src/saving/offer-save.ts";
 import { type SaveItem, Saving } from "../../src/saving/plan.ts";
-import { SaveCards } from "../../src/saving/save-cards.ts";
+import { mayUnasked, SaveCards } from "../../src/saving/save-cards.ts";
 import { MemoryAccount, type MemoryCard } from "../support/memory-account.ts";
 
 const TAB = 7;
@@ -30,7 +30,8 @@ function setUp({ accounts, picked = {}, loaded = async () => true, unasked = fal
       told.push({ tabId, message });
     },
     loaded,
-    saveWithoutAsking: async () => unasked,
+    saveWithoutAsking: async (account) =>
+      mayUnasked({ saveWithoutAsking: unasked, saveNewLoginsTo: picked.login ?? "" }, account),
     unlock: async (account) => {
       unlocks.push(account);
     },
@@ -357,7 +358,7 @@ describe("SaveCards saving without asking", () => {
 
   it("saves a new login to the account the card would name, and only says so", async () => {
     const work = await vault();
-    const { cards, offer, shown, view } = setUp({ accounts: [work], unasked: true });
+    const { cards, offer, shown, view } = setUp({ accounts: [work], picked: { login: "work" }, unasked: true });
     const outcome = offer(login("ada"));
     const nonce = await shown();
     expect(view(nonce)).toMatchObject({ phase: "done", result: "saved", in: { account: "work", name: "Work" } });
@@ -372,22 +373,42 @@ describe("SaveCards saving without asking", () => {
     expect(off.view(await off.shown())).toMatchObject({ phase: "ask" });
 
     const nameless = await vault();
-    const noName = setUp({ accounts: [nameless], unasked: true });
+    const noName = setUp({ accounts: [nameless], picked: { login: "work" }, unasked: true });
     void noName.offer(login(""));
     expect(noName.view(await noName.shown())).toMatchObject({ phase: "ask" });
     expect(nameless.vault).toHaveLength(0);
 
     const saved = await vault([{ id: "w", hostname, username: "ada", password: "old" }]);
-    const changed = setUp({ accounts: [saved], unasked: true });
+    const changed = setUp({ accounts: [saved], picked: { login: "work" }, unasked: true });
     void changed.offer(login("ada", "new"));
     expect(changed.view(await changed.shown())).toMatchObject({ phase: "ask", plan: { step: "update" } });
   });
 
   it("leaves a site the user chose never to save for alone", async () => {
     const work = await vault();
-    const { never, offer, told } = setUp({ accounts: [work], unasked: true });
+    const { never, offer, told } = setUp({ accounts: [work], picked: { login: "work" }, unasked: true });
     never.push(`login:${hostname}`);
     expect(await offer(login("ada"))).toMatchObject({ status: "not-saved" });
     expect(told.some((t) => t.message.type === "show-save-card")).toBe(false);
+  });
+
+  it("asks when the user never picked the account: the first in their order isn't a pick", async () => {
+    const work = await vault();
+    const { offer, shown, view } = setUp({ accounts: [work], unasked: true });
+    void offer(login("ada"));
+    expect(view(await shown())).toMatchObject({ phase: "ask" });
+    expect(work.vault).toHaveLength(0);
+  });
+
+  it("saves at most three a site an hour without asking, then shows the card", async () => {
+    const work = await vault();
+    const { offer, told, shown, view } = setUp({ accounts: [work], picked: { login: "work" }, unasked: true });
+    for (const name of ["a", "b", "c"]) await offer(login(name));
+    expect(work.vault).toHaveLength(3);
+    void offer(login("d"));
+    const cards = () => told.filter((t) => t.message.type === "show-save-card");
+    await vi.waitFor(() => expect(cards()).toHaveLength(4));
+    expect(view(await shown())).toMatchObject({ phase: "ask" });
+    expect(work.vault).toHaveLength(3);
   });
 });

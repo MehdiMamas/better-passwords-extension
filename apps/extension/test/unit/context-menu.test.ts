@@ -1,16 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { ContextMenu, type ContextMenuDeps, MENU_ITEMS } from "../../src/background/context-menu.ts";
 
-function menu({ allowed = true, code = "123456" as string | null } = {}) {
+function menu({ allowed = true, code = "123456" as string | null, user = "ada" } = {}) {
   const deps = {
-    menus: { removeAll: vi.fn(async () => {}), create: vi.fn(), update: vi.fn(async () => {}) },
+    menus: { removeAll: vi.fn(async () => {}), create: vi.fn(async () => {}), update: vi.fn(async () => {}) },
     title: (item: string) => item,
     allowed: async () => allowed,
     fill: vi.fn(async () => "filled"),
-    login: async () => ({ ref: "r1", account: "a", username: "ada" }),
+    login: async () => ({ ref: "r1", account: "a", username: user }),
     credential: vi.fn(async () => ({ username: "ada", password: "hunter2" })),
-    code: async () => code ?? undefined,
-    hasCode: async () => code !== null,
+    // only ada has a code: another login's page must not get it
+    code: async (_tab: number, username: string) => (username === "ada" ? (code ?? undefined) : undefined),
+    hasCode: async (_tab: number, username: string) => username === "ada" && code !== null,
     copy: vi.fn(async (_text: string) => true),
     contexts: ["editable"],
   } satisfies ContextMenuDeps;
@@ -54,5 +55,23 @@ describe("the right-click menu", () => {
     expect(some.deps.copy).toHaveBeenCalledWith("123456");
     await some.menu.choose(MENU_ITEMS.fill, 1, Promise.resolve(false));
     expect(some.deps.fill).toHaveBeenCalledWith(1);
+  });
+
+  it("copies the code of the login it picked only, never another account's", async () => {
+    const other = menu({ user: "bob" });
+    await other.menu.choose(MENU_ITEMS.code, 1, Promise.resolve(true));
+    expect(other.deps.copy).not.toHaveBeenCalled();
+    await other.menu.showCode(1);
+    expect(other.deps.menus.update).toHaveBeenLastCalledWith(MENU_ITEMS.code, { visible: false });
+    const own = menu();
+    await own.menu.showCode(1);
+    expect(own.deps.menus.update).toHaveBeenLastCalledWith(MENU_ITEMS.code, { visible: true });
+  });
+
+  it("makes the other items when one's id was already there", async () => {
+    const { menu: m, deps } = menu();
+    deps.menus.create.mockRejectedValueOnce(new Error("Cannot create item with duplicate id"));
+    await m.sync(true);
+    expect(deps.menus.create).toHaveBeenCalledTimes(4);
   });
 });

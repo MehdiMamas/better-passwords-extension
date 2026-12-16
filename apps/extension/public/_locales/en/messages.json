@@ -2149,5 +2149,9 @@
   "popup_save_without_asking_detail": {
     "message": "Goes to the account picked in “Save new logins to”, or the first one. Changed passwords still ask.",
     "description": "Explains that setting; names the picker's label, which is translated with it."
+  },
+  "error_never_offer_full": {
+    "message": "The list of sites without suggestions is full. Remove one first.",
+    "description": "Shown when adding a site to that list would pass its limit."
   }
 }

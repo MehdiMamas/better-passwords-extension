@@ -9,6 +9,8 @@ import { neverOffersOn } from "../never-offer.ts";
 export interface FillShortcutDeps {
   /** The tab's fillable address (undefined: a page we don't fill). */
   tabUrl(tabId: number): Promise<URL | undefined>;
+  /** The tab's own address, whatever frame was last signed in to: a site left alone covers its frames. */
+  topUrl(tabId: number): Promise<URL | undefined>;
   settings(): Promise<Settings>;
   /** The tab's logins, as the popup lists them. */
   logins(tabId: number): Promise<{ logins: LoginRef[] }>;
@@ -22,8 +24,8 @@ export interface FillShortcutDeps {
 export type ShortcutResult = "filled" | "locked" | "nothing";
 
 export class FillShortcut {
-  /** The login each tab's last press filled, by index, for the host it was on. */
-  readonly #last = new Map<number, { host: string; index: number }>();
+  /** The login each tab's last press filled, for the host it was on. */
+  readonly #last = new Map<number, { host: string; ref: string }>();
 
   constructor(private readonly deps: FillShortcutDeps) {}
 
@@ -39,7 +41,9 @@ export class FillShortcut {
   async #own(tabId: number): Promise<{ host: string; logins: LoginRef[] } | "locked" | "nothing"> {
     const url = await this.deps.tabUrl(tabId).catch(() => undefined);
     if (!url) return "nothing";
-    if (neverOffersOn((await this.deps.settings()).neverOfferOn, url.hostname)) return "nothing";
+    const never = (await this.deps.settings()).neverOfferOn;
+    const top = await this.deps.topUrl(tabId).catch(() => undefined);
+    if (neverOffersOn(never, url.hostname) || (top && neverOffersOn(never, top.hostname))) return "nothing";
     if (!this.deps.anyUnlocked()) return "locked";
     const { logins } = await this.deps.logins(tabId);
     return { host: url.hostname, logins: logins.filter((login) => !login.elsewhere) };
@@ -54,10 +58,12 @@ export class FillShortcut {
     }
     if (own === "nothing" || own.logins.length === 0) return "nothing";
     const last = this.#last.get(tabId);
-    const index = last?.host === own.host ? (last.index + 1) % own.logins.length : 0;
-    const login = own.logins[index] as LoginRef;
+    // stepped through in a fixed order: filling a first step moves that login to the top of the list
+    const order = [...own.logins].sort((a, b) => a.ref.localeCompare(b.ref));
+    const at = last?.host === own.host ? order.findIndex((login) => login.ref === last.ref) : -1;
+    const login = (at < 0 ? own.logins[0] : order[(at + 1) % order.length]) as LoginRef;
     if ((await this.deps.fill(tabId, login.ref)) !== "filled") return "nothing";
-    this.#last.set(tabId, { host: own.host, index });
+    this.#last.set(tabId, { host: own.host, ref: login.ref });
     return "filled";
   }
 
@@ -66,6 +72,6 @@ export class FillShortcut {
     const own = await this.#own(tabId);
     if (typeof own === "string") return undefined;
     const last = this.#last.get(tabId);
-    return own.logins[last?.host === own.host ? last.index : 0];
+    return own.logins.find((login) => last?.host === own.host && login.ref === last.ref) ?? own.logins[0];
   }
 }
