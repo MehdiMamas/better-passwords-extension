@@ -4,6 +4,7 @@
 // (primary); the others connect to it as peers and relay for their own extension. Request and
 // reply bodies hold tokens and usernames, so nothing here logs them.
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, unlinkSync } from "node:fs";
 import net from "node:net";
 import { dirname } from "node:path";
@@ -28,6 +29,8 @@ export interface HostOptions {
   retryMs?: number;
   maxInflight?: number;
   maxClients?: number;
+  /** The per-user relay key (paths.ts relayKey): a peer host proves with it that it is one. */
+  relayKey: string;
   /** Called once, when the browser closed our stdin or sent something malformed. */
   onExit?: () => void;
 }
@@ -50,6 +53,9 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const label = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 128;
 const info = (m: Obj): Info | undefined =>
   label(m.profile) && label(m.name) ? { profile: m.profile, name: m.name } : undefined;
+
+const digest = (s: unknown) => createHash("sha256").update(String(s)).digest();
+const sameKey = (a: unknown, b: string) => typeof a === "string" && timingSafeEqual(digest(a), digest(b));
 
 const connectOnce = (endpoint: string) =>
   new Promise<net.Socket | undefined>((resolve) => {
@@ -185,7 +191,8 @@ export class Host {
   }
 
   #sendRole(): void {
-    if (this.#upstream && this.#local) this.#upstream.write(line({ role: "extension", ...this.#local }));
+    if (this.#upstream && this.#local)
+      this.#upstream.write(line({ role: "extension", key: this.#o.relayKey, ...this.#local }));
   }
 
   // --- the extension on our stdio ---
@@ -297,7 +304,8 @@ export class Host {
   #fromPeer(conn: Conn, m: Obj): void {
     if (m.role === "extension") {
       const i = info(m);
-      if (!i) throw new FramingError("bad role");
+      // anyone who can open the socket could claim the role and be sent other clients' tokens
+      if (!i || !sameKey(m.key, this.#o.relayKey)) throw new FramingError("bad role");
       conn.peer = i;
       conn.dec.limit = MAX_FROM_EXTENSION;
       conn.sock.setTimeout(0);

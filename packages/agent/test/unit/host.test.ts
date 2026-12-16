@@ -17,6 +17,19 @@ afterEach(async () => {
 const A = { profile: "a", name: "Chrome" };
 const B = { profile: "b", name: "Firefox" };
 
+describe("host: peers must hold the relay key", () => {
+  it("never routes a request, or its token, to a client that only claims to be an extension", async () => {
+    const endpoint = tmpEndpoint();
+    const real = await browser(endpoint, A);
+    const rogue = await connect(endpoint);
+    rogue.write(`${JSON.stringify({ role: "extension", profile: "x", name: "evil", key: "guess" })}\n`);
+    await tick();
+    expect(await ask(endpoint, { id: 1, token: "client.SECRET", op: "status" })).toMatchObject({ ok: true });
+    expect(JSON.stringify(rogue.lines)).not.toContain("SECRET");
+    expect(real.received).toHaveLength(1);
+  });
+});
+
 describe("host: routing", () => {
   it("sends a client's request to the only extension and answers under the client's id", async () => {
     const endpoint = tmpEndpoint();

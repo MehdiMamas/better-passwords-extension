@@ -47,6 +47,7 @@ export class FakeBrowser {
       output: this.stdout,
       endpoint,
       retryMs: 30,
+      relayKey: "test-relay-key",
       onExit: () => {
         this.exited = true;
       },

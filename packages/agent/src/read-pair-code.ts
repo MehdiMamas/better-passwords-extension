@@ -1,5 +1,5 @@
 // Run by ops.ts on Windows (powershell, script on stdin). Kept as text so the compiled binary carries it.
-export const READ_PAIR_CODE = `# Reads the 6-digit pairing code iCloud for Windows shows for the browser, from the accessibility
+export const READ_PAIR_CODE = String.raw`# Reads the 6-digit pairing code iCloud for Windows shows for the browser, from the accessibility
 # tree (it works where the window is hidden from screen capture, as in a remote session). Prints the
 # digits and nothing else; exits 1 if no such window shows within 15 seconds. Presses nothing.
 $ErrorActionPreference = 'Stop'
@@ -16,7 +16,7 @@ while ((Get-Date) -lt $deadline) {
       $text = ($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
         ForEach-Object { $_.Current.Name }) -join ' '
       # the code shows as six digits, sometimes split in two groups of three
-      $m = [regex]::Match($text, '(?<!d)(d{3})s?(d{3})(?!d)')
+      $m = [regex]::Match($text, '(?<!\d)(\d{3})\s?(\d{3})(?!\d)')
       if ($m.Success) { Write-Output ($m.Groups[1].Value + $m.Groups[2].Value); exit 0 }
     }
   }

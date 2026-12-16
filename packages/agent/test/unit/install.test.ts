@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CHROMIUM_ID, FIREFOX_ID, HOST_NAME, install, plan, uninstall } from "../../src/install.ts";
-import { socketPath, tokenPath } from "../../src/paths.ts";
+import { relayKey, socketPath, tokenPath } from "../../src/paths.ts";
 
 /** A made-up home with Chrome, Brave (reads Chrome's folder) and Firefox. */
 function home() {
@@ -88,7 +88,14 @@ describe("paths", () => {
     expect(socketPath("linux", env)).toBe("/run/user/1/better-passwords/agent.sock");
     expect(socketPath("linux", { BP_AGENT_HOME: "/h" })).toBe("/h/.config/better-passwords/agent.sock");
     expect(tokenPath("linux", env)).toBe("/h/.config/better-passwords/agent-token");
-    expect(socketPath("win32", env)).toBe("\\\\.\\pipe\\better-passwords-agent-me");
+    // the pipe is named after the user's private relay key, not their (guessable) name
+    const home = mkdtempSync(join(tmpdir(), "bp-paths-"));
+    const pipe = socketPath("win32", { BP_AGENT_HOME: home, APPDATA: home, USERNAME: "me" });
+    expect(pipe).toMatch(/^\\\\\.\\pipe\\better-passwords-agent-[0-9a-f]{32}$/);
+    expect(socketPath("win32", { BP_AGENT_HOME: home, APPDATA: home })).toBe(pipe);
+    expect(relayKey("win32", { APPDATA: home })).toMatch(/^[0-9a-f]{64}$/);
+    if (process.platform !== "win32")
+      expect(statSync(join(home, "Better Passwords", "relay-key")).mode & 0o077).toBe(0);
     expect(tokenPath("win32", { APPDATA: "C:\\A" })).toContain("Better Passwords");
   });
 });

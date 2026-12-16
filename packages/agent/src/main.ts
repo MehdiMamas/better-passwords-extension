@@ -6,7 +6,7 @@ import { caller } from "./client.ts";
 import { Host } from "./host.ts";
 import { binPath, FIREFOX_ID, install, isInterpreter, plan, uninstall } from "./install.ts";
 import { runMcp } from "./mcp.ts";
-import { platformOf, socketPath, tokenPath } from "./paths.ts";
+import { platformOf, relayKey, socketPath, tokenPath } from "./paths.ts";
 
 const argv = process.argv.slice(2);
 // browsers pass the caller: chrome-extension://<id>/ (Chromium) or the manifest path and add-on id (Firefox)
@@ -17,6 +17,7 @@ if (launchedByBrowser || argv[0] === "host") {
     input: process.stdin,
     output: process.stdout,
     endpoint: socketPath(),
+    relayKey: relayKey(),
     onExit: () => process.exit(0),
   });
   await host.start();

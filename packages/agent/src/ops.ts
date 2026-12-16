@@ -2,7 +2,7 @@
 // personal release next to the folder Chrome loads and swap it in (docs/personal.md), and on
 // Windows read the pairing code iCloud shows (for the "unlock without typing the code" setting).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { READ_PAIR_CODE } from "./read-pair-code.ts";
 
 export const PERSONAL_REPO = "MehdiMamas/better-passwords-extension";
 const ASSET = "better-passwords-personal-chrome.zip";
+const MAX_ZIP = 50 * 1024 * 1024;
 const TAG = /^personal-v\d+(\.\d+){3}$/;
 
 type Obj = Record<string, unknown>;
@@ -23,7 +24,7 @@ export interface OpsDeps {
   /** Unpacks a ZIP into an empty folder (tar reads ZIPs on macOS and Windows 10+). */
   unzip?: (zip: string, into: string) => boolean;
   /** Runs the pairing-code reader; its output. */
-  readPin?: () => string | undefined;
+  readPin?: () => string | undefined | Promise<string | undefined>;
 }
 
 /** The folder Chrome loads the personal build from, as the install script wrote it. */
@@ -71,22 +72,26 @@ async function locked(dir: string, work: () => Promise<OpReply>): Promise<OpRepl
   }
 }
 
-const defaultReadPin = () => {
-  const run = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "-"], {
-    input: READ_PAIR_CODE,
-    encoding: "utf8",
-    timeout: 20_000,
-    windowsHide: true,
+// by full path, and without blocking: the host keeps relaying while the reader waits for the window
+const defaultReadPin = () =>
+  new Promise<string | undefined>((done) => {
+    const ps = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const child = spawn(ps, ["-NoProfile", "-NonInteractive", "-Command", "-"], { windowsHide: true, timeout: 20_000 });
+    let out = "";
+    child.stdout.on("data", (c) => {
+      out += c;
+    });
+    child.on("error", () => done(undefined));
+    child.on("close", (code) => done(code === 0 ? out.trim() : undefined));
+    child.stdin.end(READ_PAIR_CODE);
   });
-  return run.status === 0 ? run.stdout.trim() : undefined;
-};
 
 export async function runOp(message: Obj, deps: OpsDeps = {}): Promise<OpReply | undefined> {
   const platform = deps.platform ?? platformOf();
   const env = deps.env ?? process.env;
   if (message.type === "read_pin") {
     if (platform !== "win32") return { ok: false, error: "windows_only" };
-    const pin = (deps.readPin ?? defaultReadPin)();
+    const pin = await (deps.readPin ?? defaultReadPin)();
     return pin && /^\d{6}$/.test(pin) ? { ok: true, pin } : { ok: false, error: "no_code" };
   }
   if (message.type !== "stage" && message.type !== "apply") return undefined;
@@ -101,9 +106,9 @@ export async function runOp(message: Obj, deps: OpsDeps = {}): Promise<OpReply |
       if (typeof want === "string" && want !== version) return { ok: false, error: "nothing_staged" };
       // the build before stays as .old until the next update: a way back by hand
       const old = `${dir}.old`;
-      rmSync(old, { recursive: true, force: true });
-      if (existsSync(dir)) renameSync(dir, old);
       try {
+        rmSync(old, { recursive: true, force: true });
+        if (existsSync(dir)) renameSync(dir, old);
         renameSync(staged, dir);
       } catch {
         // put the loaded build back, so the browser never starts without one
@@ -131,7 +136,10 @@ async function stage(tag: string, staged: string, deps: OpsDeps): Promise<OpRepl
     return { ok: false, error: "no_asset" };
   }
   if (!digest) return { ok: false, error: "no_digest" };
-  const bytes = new Uint8Array(await (await get(url)).arrayBuffer());
+  const res = await get(url);
+  if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_ZIP) return { ok: false, error: "no_asset" };
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > MAX_ZIP) return { ok: false, error: "no_asset" };
   if (createHash("sha256").update(bytes).digest("hex") !== digest) return { ok: false, error: "digest_mismatch" };
 
   // unpacked beside, and only a complete package becomes .staged: apply never sees half of one

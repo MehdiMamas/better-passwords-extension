@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PERSONAL_REPO, runOp } from "../../src/ops.ts";
 import { dataDir } from "../../src/paths.ts";
+import { READ_PAIR_CODE } from "../../src/read-pair-code.ts";
 
 const TAG = "personal-v2.10.3.7";
 const ZIP = new TextEncoder().encode("pretend zip bytes");
@@ -121,6 +122,18 @@ describe("pairing code", () => {
         error: "no_code",
       });
     }
+  });
+
+  it("the pairing-code reader's pattern finds six digits, split or not, and nothing else", () => {
+    const pattern = /\[regex\]::Match\(\$text, '([^']+)'\)/.exec(READ_PAIR_CODE)?.[1] ?? "";
+    const code = (t: string) => {
+      const m = new RegExp(pattern).exec(t);
+      return m ? `${m[1]}${m[2]}` : undefined;
+    };
+    expect(code("Enter this code 123 456 in your browser")).toBe("123456");
+    expect(code("Code 654321")).toBe("654321");
+    expect(code("ddd ddd")).toBeUndefined();
+    expect(code("1234567")).toBeUndefined();
   });
 
   it("ignores anything else", async () => {
