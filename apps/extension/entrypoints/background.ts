@@ -81,7 +81,7 @@ import { platform } from "@/src/platform.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { mayUnasked, SaveCards } from "@/src/saving/save-cards.ts";
-import { SettingsSync } from "@/src/settings-sync.ts";
+import { boundedArea, SettingsSync } from "@/src/settings-sync.ts";
 import { toolbarAction } from "@/src/toolbar.ts";
 import { PendingUpdate } from "@/src/updates.ts";
 import {
@@ -127,9 +127,13 @@ export default defineBackground(() => {
   localizeBitwarden();
   // the settings that follow the browser profile (src/settings-sync.ts): pulled before anything reads them
   const settingsSync = browser.storage.sync
-    ? new SettingsSync(browser.storage.local as never, browser.storage.sync as never)
+    ? new SettingsSync(browser.storage.local as never, boundedArea(browser.storage.sync as never))
     : undefined;
-  settingsReady = (settingsSync?.pull() ?? Promise.resolve(false)).then(
+  // a sync that hangs must not hold the background: carry on with the local settings after 3 s
+  settingsReady = Promise.race([
+    settingsSync?.pull() ?? Promise.resolve(false),
+    new Promise((done) => setTimeout(done, 3000)),
+  ]).then(
     () => undefined,
     () => undefined,
   );
@@ -1634,11 +1638,12 @@ export default defineBackground(() => {
       if (!action?.openPopup) throw new Error("no openPopup");
       await action.openPopup();
     },
+    session: browser.storage.session,
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.url) shortcut.forget(tabId);
+    if (change.url) void shortcut.forget(tabId);
   });
-  browser.tabs.onRemoved.addListener((tabId) => shortcut.forget(tabId));
+  browser.tabs.onRemoved.addListener((tabId) => void shortcut.forget(tabId));
   browser.commands.onCommand.addListener(async (command, tab) => {
     if (command !== "fill-login") return;
     await Promise.all([accounts.ready, insecureHosts.ready]);
@@ -1692,6 +1697,10 @@ export default defineBackground(() => {
     hasCode: async (tabId, username) =>
       accounts.anyUnlocked && codeOf((await offers.oneTimeCodes(tabId)).codes, username) !== undefined,
     copy: copyAndClearLater,
+    activeTab: async () => {
+      await accounts.ready;
+      return (await browser.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
+    },
     contexts: import.meta.env.FIREFOX ? ["editable", "password"] : ["editable"],
   });
   const syncContextMenu = (on: boolean) => contextMenu.sync(on).catch(() => {});

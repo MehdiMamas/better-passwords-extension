@@ -39,6 +39,8 @@ export interface ContextMenuDeps {
   hasCode(tabId: number, username: string): Promise<boolean>;
   /** Puts it on the clipboard and has it cleared later; false when it can't be cleared there. */
   copy(text: string): Promise<boolean>;
+  /** The tab in front, once the accounts are known (undefined: none). */
+  activeTab(): Promise<number | undefined>;
   /** The contexts the browser has for editable fields. */
   contexts: string[];
 }
@@ -64,6 +66,9 @@ export class ContextMenu {
     }
     // the code's item shows once the page's login is known to have one (see showCode)
     await menus.update(MENU_ITEMS.code, { visible: false }).catch(() => {});
+    // a worker that woke up (or a menu made again) gets no tab event: look at the tab in front now
+    const tab = await this.deps.activeTab().catch(() => undefined);
+    if (tab !== undefined) await this.showCode(tab);
   }
 
   /** Shows "Copy verification code" only where the page's login has a code. */

@@ -14,7 +14,15 @@ function shortcut({ url = "https://example.com/", never = [] as string[], unlock
   let page = url;
   let frame: string | undefined;
   let order = [login("one"), login("near", true), login("two")];
+  const memory = new Map<string, unknown>();
   const deps = {
+    session: {
+      get: async (key: string) => (memory.has(key) ? { [key]: memory.get(key) } : {}),
+      set: async (items: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(items)) memory.set(k, v);
+      },
+      remove: async (key: string) => void memory.delete(key),
+    },
     tabUrl: async () => new URL(frame ?? page),
     topUrl: async () => new URL(page),
     settings: async () => ({ ...DEFAULT_SETTINGS, neverOfferOn: never }),
@@ -25,6 +33,8 @@ function shortcut({ url = "https://example.com/", never = [] as string[], unlock
   } satisfies FillShortcutDeps;
   return {
     shortcut: new FillShortcut(deps),
+    // the MV3 worker slept: a new instance, the same storage.session
+    wake: () => new FillShortcut(deps),
     deps,
     go: (to: string) => (page = to),
     inFrame: (to: string) => (frame = to),
@@ -37,6 +47,17 @@ describe("the fill shortcut", () => {
     const { shortcut: s, deps } = shortcut();
     for (let i = 0; i < 3; i++) await s.run(1);
     expect(deps.fill.mock.calls.map(([, ref]) => ref)).toEqual(["one", "two", "one"]);
+  });
+
+  it("keeps cycling after the service worker sleeps and wakes", async () => {
+    const { shortcut: s, deps, wake } = shortcut();
+    await s.run(1);
+    await wake().run(1);
+    await wake().run(1);
+    expect(deps.fill.mock.calls.map(([, ref]) => ref)).toEqual(["one", "two", "one"]);
+    await wake().forget(1);
+    await wake().run(1);
+    expect(deps.fill.mock.calls.at(-1)?.[1]).toBe("one");
   });
 
   it("starts again on another host of the same tab", async () => {

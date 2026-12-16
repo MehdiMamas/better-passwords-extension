@@ -19,19 +19,35 @@ export interface FillShortcutDeps {
   anyUnlocked(): boolean;
   /** Opens the popup, to unlock. Rejects where the browser can't. */
   openPopup(): Promise<void>;
+  /** Where each tab's last fill is kept: storage.session, which outlives the sleeping MV3 worker. */
+  session: SessionStore;
 }
+
+/** The part of `browser.storage.session` used here. */
+export interface SessionStore {
+  get(key: string): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+type Last = { host: string; ref: string };
+const keyOf = (tabId: number) => `fillShortcut:${tabId}`;
 
 export type ShortcutResult = "filled" | "locked" | "nothing";
 
 export class FillShortcut {
-  /** The login each tab's last press filled, for the host it was on. */
-  readonly #last = new Map<number, { host: string; ref: string }>();
-
   constructor(private readonly deps: FillShortcutDeps) {}
 
+  /** The login the tab's last press filled, for the host it was on. */
+  async #lastOf(tabId: number): Promise<Last | undefined> {
+    const key = keyOf(tabId);
+    const stored = (await this.deps.session.get(key).catch(() => undefined))?.[key] as Last | undefined;
+    return typeof stored?.host === "string" && typeof stored.ref === "string" ? stored : undefined;
+  }
+
   /** The tab's navigated: the next press starts again. */
-  forget(tabId: number) {
-    this.#last.delete(tabId);
+  forget(tabId: number): Promise<void> {
+    return this.deps.session.remove(keyOf(tabId)).catch(() => {});
   }
 
   /**
@@ -57,13 +73,13 @@ export class FillShortcut {
       return "locked";
     }
     if (own === "nothing" || own.logins.length === 0) return "nothing";
-    const last = this.#last.get(tabId);
+    const last = await this.#lastOf(tabId);
     // stepped through in a fixed order: filling a first step moves that login to the top of the list
     const order = [...own.logins].sort((a, b) => a.ref.localeCompare(b.ref));
     const at = last?.host === own.host ? order.findIndex((login) => login.ref === last.ref) : -1;
     const login = (at < 0 ? own.logins[0] : order[(at + 1) % order.length]) as LoginRef;
     if ((await this.deps.fill(tabId, login.ref)) !== "filled") return "nothing";
-    this.#last.set(tabId, { host: own.host, ref: login.ref });
+    await this.deps.session.set({ [keyOf(tabId)]: { host: own.host, ref: login.ref } }).catch(() => {});
     return "filled";
   }
 
@@ -71,7 +87,7 @@ export class FillShortcut {
   async current(tabId: number): Promise<LoginRef | undefined> {
     const own = await this.#own(tabId);
     if (typeof own === "string") return undefined;
-    const last = this.#last.get(tabId);
+    const last = await this.#lastOf(tabId);
     return own.logins.find((login) => last?.host === own.host && login.ref === last.ref) ?? own.logins[0];
   }
 }

@@ -33,6 +33,22 @@ export interface Area {
 
 const KEY = "settings";
 
+/** `area` where a call that takes longer than `ms` fails, so a sync that hangs never holds the queue. */
+export function boundedArea(area: Area, ms = 3000): Area {
+  const within = <T>(job: Promise<T>) =>
+    Promise.race([job, new Promise<never>((_, no) => setTimeout(() => no(new Error("sync timed out")), ms))]);
+  return { get: (key) => within(area.get(key)), set: (items) => within(area.set(items)) };
+}
+
+/** What differs from the defaults: a save writes the defaults too, and those say nothing the user chose. */
+function chosen(part: Partial<Settings>): Partial<Settings> {
+  return Object.fromEntries(
+    Object.entries(part).filter(
+      ([key, v]) => JSON.stringify(v) !== JSON.stringify(DEFAULT_SETTINGS[key as keyof Settings]),
+    ),
+  );
+}
+
 /** The synced settings found in `value`, of the right type: a corrupt or foreign value is dropped. */
 export function syncedPart(value: unknown): Partial<Settings> {
   const found: Record<string, unknown> = {};
@@ -112,7 +128,7 @@ export class SettingsSync {
 
   /**
    * At start: pushes what's still waiting, then what the profile holds wins over the computer's,
-   * except that an empty profile takes the computer's, so nobody loses a setting.
+   * except that an empty profile takes the computer's choices (not the defaults), so nobody loses a setting.
    */
   pull(): Promise<boolean> {
     return this.#queue(async () => {
@@ -125,7 +141,7 @@ export class SettingsSync {
       }
       if (Object.keys(held).length > 0) return this.#applyClean(held);
       try {
-        const mine = syncedPart((await this.local.get(KEY))[KEY]);
+        const mine = chosen(syncedPart((await this.local.get(KEY))[KEY]));
         if (Object.keys(mine).length > 0) await this.sync.set({ [KEY]: mine });
       } catch {
         // as above: stays local

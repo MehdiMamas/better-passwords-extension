@@ -13,6 +13,7 @@ function menu({ allowed = true, code = "123456" as string | null, user = "ada" }
     code: async (_tab: number, username: string) => (username === "ada" ? (code ?? undefined) : undefined),
     hasCode: async (_tab: number, username: string) => username === "ada" && code !== null,
     copy: vi.fn(async (_text: string) => true),
+    activeTab: async () => 7 as number | undefined,
     contexts: ["editable"],
   } satisfies ContextMenuDeps;
   return { menu: new ContextMenu(deps), deps };
@@ -66,6 +67,15 @@ describe("the right-click menu", () => {
     const own = menu();
     await own.menu.showCode(1);
     expect(own.deps.menus.update).toHaveBeenLastCalledWith(MENU_ITEMS.code, { visible: true });
+  });
+
+  it("shows the code item for the tab in front once the menu is made again (a woken worker)", async () => {
+    const { menu: m, deps } = menu();
+    await m.sync(true);
+    expect(deps.menus.update).toHaveBeenLastCalledWith(MENU_ITEMS.code, { visible: true });
+    const none = menu({ code: null });
+    await none.menu.sync(true);
+    expect(none.deps.menus.update).toHaveBeenLastCalledWith(MENU_ITEMS.code, { visible: false });
   });
 
   it("makes the other items when one's id was already there", async () => {

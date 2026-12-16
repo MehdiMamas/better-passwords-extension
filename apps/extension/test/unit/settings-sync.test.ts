@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_NEVER_OFFER } from "../../src/never-offer.ts";
-import { type Area, SettingsSync, SYNCED } from "../../src/settings-sync.ts";
+import { type Area, boundedArea, SettingsSync, SYNCED } from "../../src/settings-sync.ts";
 
 function area(initial: Record<string, unknown> = {}, { fails = false } = {}) {
   const data = { ...initial };
@@ -96,5 +96,29 @@ describe("settings that follow the browser profile", () => {
     const second = sync.push({ cards: false });
     await Promise.all([first, second]);
     expect(profile.data.settings).toEqual({ cards: false });
+  });
+
+  it("seeds an empty profile only with what differs from the defaults", async () => {
+    // a save writes the whole merged settings (defaults included) to local
+    const local = area({ settings: { inlineMenu: true, cards: false, neverOfferOn: [] } });
+    const sync = area();
+    await new SettingsSync(local, sync).pull();
+    expect(sync.data.settings).toEqual({ cards: false });
+  });
+
+  it("writes nothing to an empty profile when this computer kept every default", async () => {
+    const local = area({ settings: { inlineMenu: true, cards: true } });
+    const sync = area();
+    await new SettingsSync(local, sync).pull();
+    expect(sync.writes).toBe(0);
+  });
+
+  it("stops waiting for a sync area that hangs, and carries on with local settings", async () => {
+    const local = area({ settings: { cards: false } });
+    const hung: Area = { get: () => new Promise(() => {}), set: () => new Promise(() => {}) };
+    const sync = new SettingsSync(local, boundedArea(hung, 20));
+    expect(await sync.pull()).toBe(false);
+    await expect(sync.push({ cards: true })).resolves.toBeUndefined();
+    expect(local.data.settings).toEqual({ cards: false });
   });
 });
