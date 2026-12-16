@@ -396,6 +396,11 @@ export interface Settings {
   contextMenu: boolean;
   /** After a login is filled, copy its verification code too (cleared like any copy). */
   copyCodeAfterFill: boolean;
+  /**
+   * A new login (with a username) is saved at once to the account "Save new logins to" names,
+   * showing the card only to say it's saved. Updates, and logins without a username, still ask.
+   */
+  saveWithoutAsking: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -418,6 +423,7 @@ export const DEFAULT_SETTINGS: Settings = {
   neverOfferOn: [],
   contextMenu: true,
   copyCodeAfterFill: false,
+  saveWithoutAsking: false,
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */

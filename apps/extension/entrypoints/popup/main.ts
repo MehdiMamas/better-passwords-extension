@@ -1533,6 +1533,7 @@ async function footer(status: Status, tabId?: number, hostname?: string) {
       ? [option("cards", t("popup_cards"), t("popup_cards_detail"))]
       : []),
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
+    option("saveWithoutAsking", t("popup_save_without_asking"), t("popup_save_without_asking_detail")),
     option("contextMenu", t("popup_context_menu"), t("popup_context_menu_detail")),
     option("copyCodeAfterFill", t("popup_copy_code_after_fill"), t("popup_copy_code_after_fill_detail")),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),

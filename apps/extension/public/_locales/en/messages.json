@@ -2141,5 +2141,13 @@
   "popup_copy_code_after_fill_detail": {
     "message": "When the login has a code, it's copied too, then cleared from the clipboard",
     "description": "Explains that setting."
+  },
+  "popup_save_without_asking": {
+    "message": "Save new logins without asking",
+    "description": "A setting: a login the site hasn't saved yet is saved at once to the account picked in \"Save new logins to\"."
+  },
+  "popup_save_without_asking_detail": {
+    "message": "Goes to the account picked in “Save new logins to”, or the first one. Changed passwords still ask.",
+    "description": "Explains that setting; names the picker's label, which is translated with it."
   }
 }

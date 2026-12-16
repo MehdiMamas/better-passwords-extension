@@ -28,6 +28,8 @@ export interface SaveCardsDeps {
     get(kind: SaveFlow["kind"]): Promise<string[]>;
     add(kind: SaveFlow["kind"], hostname: string): Promise<void>;
   };
+  /** The setting saveWithoutAsking: a new login goes to the account the card would name, unasked. */
+  saveWithoutAsking?(): Promise<boolean>;
   /** Asks the user to unlock an account (the toolbar popup opens to it). */
   unlock(account: string): Promise<void>;
   /** Calls back when an account's status changes. */
@@ -154,10 +156,11 @@ export class SaveCards {
   async #ask(tabId: number, flow: SaveFlow, plan: AskPlan, signal?: AbortSignal): Promise<SaveOutcome> {
     if (offersNever(plan) && (await this.deps.neverSites.get(flow.kind)).includes(flow.hostname)) return NOT_SAVED;
     if (signal?.aborted) return NOT_SAVED;
+    const unasked = await this.#saveUnasked(flow, plan);
     const nonce = crypto.randomUUID();
     signal?.addEventListener("abort", () => this.#end(nonce, NOT_SAVED), { once: true });
     return new Promise<SaveOutcome>((resolve) => {
-      const view: SaveView = { phase: "ask", plan };
+      const view: SaveView = unasked ? { phase: "done", result: "saved", in: plan.to } : { phase: "ask", plan };
       const card: Card = {
         tabId,
         flow,
@@ -168,9 +171,35 @@ export class SaveCards {
         done: resolve,
       };
       this.#cards.set(nonce, card);
+      if (unasked) {
+        // the card only says it's saved, as after a save the user asked for, then closes
+        this.#show(tabId, nonce).then(
+          () => this.#end(nonce, unasked.outcome, this.#timing.doneMs),
+          () => this.#end(nonce, unasked.outcome),
+        );
+        return;
+      }
       this.#keepOpen(nonce, card);
       this.#show(tabId, nonce).catch(() => this.#end(nonce, NOT_SAVED));
     });
+  }
+
+  /**
+   * With the setting on, a new login with a username goes straight to the account the card would
+   * name (docs/saving.md, rule 1): one that's unlocked and that we ask for. Anything else, or a
+   * save that doesn't go through as new, shows the card as before.
+   */
+  async #saveUnasked(flow: SaveFlow, plan: AskPlan): Promise<{ outcome: SaveOutcome } | undefined> {
+    if (flow.kind !== "login" || plan.step !== "new" || plan.to.state !== "ready") return undefined;
+    if (!(await this.deps.saveWithoutAsking?.().catch(() => false))) return undefined;
+    const subject = flow.subject(plan);
+    if (subject.kind !== "login" || !subject.username) return undefined;
+    try {
+      const result = await flow.write(plan.to.account, "new");
+      return result.status === "written" ? { outcome: result.outcome } : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Writes to `to` what the user agreed to (`expect`), and shows how it went. */

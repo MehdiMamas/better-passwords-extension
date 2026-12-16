@@ -16,10 +16,11 @@ interface SetUp {
   accounts: MemoryAccount[];
   picked?: Partial<Record<SaveKind, string>>;
   loaded?: (tabId: number) => Promise<boolean>;
+  unasked?: boolean;
 }
 
 /** Save cards over real accounts (in memory), as the background runs them. */
-function setUp({ accounts, picked = {}, loaded = async () => true }: SetUp) {
+function setUp({ accounts, picked = {}, loaded = async () => true, unasked = false }: SetUp) {
   const told: { tabId: number; message: ContentMessage }[] = [];
   const never: string[] = [];
   const unlocks: string[] = [];
@@ -29,6 +30,7 @@ function setUp({ accounts, picked = {}, loaded = async () => true }: SetUp) {
       told.push({ tabId, message });
     },
     loaded,
+    saveWithoutAsking: async () => unasked,
     unlock: async (account) => {
       unlocks.push(account);
     },
@@ -339,5 +341,53 @@ describe("SaveCards", () => {
     const never = setUp({ accounts: [work], loaded: async () => false });
     expect(await never.offer(card(NEW_CARD))).toEqual({ status: "not-saved" });
     expect(never.told.filter((t) => t.message.type === "show-save-card")).toEqual([]);
+  });
+});
+
+describe("SaveCards saving without asking", () => {
+  const login = (username: string, password = "pw"): SaveItem => ({
+    kind: "login",
+    login: { hostname, username, password },
+  });
+  const vault = async (logins: { id: string; hostname: string; username: string; password: string }[] = []) => {
+    const work = new MemoryAccount("work", "Work", logins);
+    await work.unlock.unlock("secret");
+    return work;
+  };
+
+  it("saves a new login to the account the card would name, and only says so", async () => {
+    const work = await vault();
+    const { cards, offer, shown, view } = setUp({ accounts: [work], unasked: true });
+    const outcome = offer(login("ada"));
+    const nonce = await shown();
+    expect(view(nonce)).toMatchObject({ phase: "done", result: "saved", in: { account: "work", name: "Work" } });
+    expect(await outcome).toMatchObject({ status: "saved" });
+    expect(work.vault).toHaveLength(1);
+    expect(() => cards.details(TAB, nonce)).not.toThrow();
+  });
+
+  it("still asks with the setting off, and for a changed password or a login without a username", async () => {
+    const off = setUp({ accounts: [await vault()] });
+    void off.offer(login("ada"));
+    expect(off.view(await off.shown())).toMatchObject({ phase: "ask" });
+
+    const nameless = await vault();
+    const noName = setUp({ accounts: [nameless], unasked: true });
+    void noName.offer(login(""));
+    expect(noName.view(await noName.shown())).toMatchObject({ phase: "ask" });
+    expect(nameless.vault).toHaveLength(0);
+
+    const saved = await vault([{ id: "w", hostname, username: "ada", password: "old" }]);
+    const changed = setUp({ accounts: [saved], unasked: true });
+    void changed.offer(login("ada", "new"));
+    expect(changed.view(await changed.shown())).toMatchObject({ phase: "ask", plan: { step: "update" } });
+  });
+
+  it("leaves a site the user chose never to save for alone", async () => {
+    const work = await vault();
+    const { never, offer, told } = setUp({ accounts: [work], unasked: true });
+    never.push(`login:${hostname}`);
+    expect(await offer(login("ada"))).toMatchObject({ status: "not-saved" });
+    expect(told.some((t) => t.message.type === "show-save-card")).toBe(false);
   });
 });
