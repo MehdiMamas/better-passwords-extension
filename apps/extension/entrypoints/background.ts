@@ -27,6 +27,7 @@ import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
+import { FillShortcut } from "@/src/background/fill-shortcut.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
@@ -1502,6 +1503,30 @@ export default defineBackground(() => {
         : await accounts.credential(url, ref, { tabId });
     return { url, credential };
   }
+
+  // The keyboard shortcut: the next of the page's logins, through the popup's own fill
+  const shortcut = new FillShortcut({
+    tabUrl,
+    settings: getSettings,
+    logins: (tabId) => offers.logins(tabId),
+    fill: (tabId, ref) => fillFromPopup(tabId, ref),
+    anyUnlocked: () => accounts.anyUnlocked,
+    openPopup: async () => {
+      const action = toolbarAction() as { openPopup?: () => Promise<void> } | undefined;
+      if (!action?.openPopup) throw new Error("no openPopup");
+      await action.openPopup();
+    },
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url) shortcut.forget(tabId);
+  });
+  browser.tabs.onRemoved.addListener((tabId) => shortcut.forget(tabId));
+  browser.commands.onCommand.addListener(async (command, tab) => {
+    if (command !== "fill-login") return;
+    await Promise.all([accounts.ready, insecureHosts.ready]);
+    const tabId = tab?.id ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+    if (tabId !== undefined) await shortcut.run(tabId).catch(() => {});
+  });
 
   browser.runtime.onMessage.addListener((request: Request & { menuNonce?: unknown }, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id) return false;
