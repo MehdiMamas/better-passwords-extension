@@ -7,7 +7,8 @@ $ErrorActionPreference = 'Stop'
 $Repo = 'MehdiMamas/better-passwords-extension'
 $Dir = Join-Path $env:LOCALAPPDATA 'Better Passwords Personal'
 
-$tag = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=30" |
+# parentheses: Windows PowerShell 5.1 otherwise sends the whole JSON array down the pipe as one item
+$tag = ((Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=30") |
   Where-Object { $_.tag_name -like 'personal-v*' } | Select-Object -First 1).tag_name
 if (-not $tag) { throw "No personal release found on $Repo." }
 
