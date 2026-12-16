@@ -43,6 +43,8 @@ jobs:
           PERSONAL_BASE: ${{ steps.base.outputs.version }}
           PERSONAL_BUILD: ${{ github.run_number }}
         run: bunx wxt zip && bunx wxt zip -b firefox
+      - name: Build bp-agent
+        run: bun run --filter @app/agent build
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,6 +54,8 @@ jobs:
           for f in better-passwords-*-chrome.zip better-passwords-*-firefox.zip; do
             mv "$f" "${f/better-passwords-*-/better-passwords-personal-}"
           done
+          cp ../../../packages/agent/dist/bp-agent-* .
           gh release create "personal-v$VERSION" better-passwords-personal-chrome.zip better-passwords-personal-firefox.zip \
+            bp-agent-darwin-arm64 bp-agent-darwin-x64 bp-agent-windows-x64.exe \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Personal $VERSION" \
             --notes "Upstream ${VERSION%.*} plus the personal changes on main at $GITHUB_SHA."

@@ -25,6 +25,15 @@ try {
   if (Test-Path $current) { Remove-Item -Recurse -Force $current }
   Move-Item $new $current
   Set-Content -Path (Join-Path $Dir 'installed-tag') -Value $tag
+
+  # bp-agent: agent sign-in's relay and the updater (it swaps new releases into the folder above)
+  $agent = Join-Path $tmp 'bp-agent.exe'
+  Invoke-WebRequest -UseBasicParsing -OutFile $agent "https://github.com/$Repo/releases/download/$tag/bp-agent-windows-x64.exe"
+  & $agent install
+  if ($LASTEXITCODE -ne 0) { throw 'bp-agent install failed.' }
+  $data = Join-Path $env:APPDATA 'Better Passwords'
+  New-Item -ItemType Directory -Force -Path $data | Out-Null
+  Set-Content -Path (Join-Path $data 'extension-dir') -Value $current
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

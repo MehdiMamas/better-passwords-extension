@@ -17,6 +17,7 @@ import {
   NativeDecoder,
   nativeFrame,
 } from "./framing.ts";
+import { runOp } from "./ops.ts";
 
 export interface HostOptions {
   input: Readable;
@@ -199,6 +200,13 @@ export class Host {
     } else if (typeof m.hid === "number" && isObj(m.reply)) {
       if (this.#upstream) this.#upstream.write(line({ hid: m.hid, reply: m.reply }));
       else this.#settle(m.hid, "local", m.reply);
+    } else if (typeof m.type === "string") {
+      // the extension's own errands (updates, the pairing code): answered on stdio only, never
+      // reachable by a local client
+      void runOp(m).then(
+        (reply) => reply && this.#toExtension(reply),
+        () => this.#toExtension({ ok: false, error: "failed" }),
+      );
     }
   }
 

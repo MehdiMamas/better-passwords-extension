@@ -30,6 +30,7 @@ import { injectContentScripts, manifestMatches, registerContentScripts } from "@
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
+import { applyPrivacy, personalSettings, setPersonalSettings } from "@/src/background/personal-settings.ts";
 import {
   isPersonal,
   PERSONAL_CHECK_MINUTES,
@@ -272,6 +273,7 @@ export default defineBackground(() => {
       );
     },
   });
+  if (personal) void personalSettings().then(applyPrivacy);
   if (personal) {
     const checkPersonal = () =>
       personal.check().then(
@@ -953,9 +955,21 @@ export default defineBackground(() => {
         }
         return status();
       }
-      case "request-code":
-        await accounts.pairingCode(request.account).unlock.requestCode(request.fresh ?? false);
+      case "request-code": {
+        const { unlock } = accounts.pairingCode(request.account);
+        await unlock.requestCode(request.fresh ?? false);
+        // personal build, Windows: bp-agent reads the code iCloud shows and it's entered for the user;
+        // the code box stays, for when it can't
+        if (personal && (await personalSettings()).autoReadPin) {
+          void browser.runtime
+            .sendNativeMessage(AGENT_HOST, { type: "read_pin" })
+            .then((reply: { ok?: unknown; pin?: unknown }) =>
+              reply?.ok === true && typeof reply.pin === "string" ? unlock.verifyCode(reply.pin) : undefined,
+            )
+            .catch(() => {});
+        }
         return status();
+      }
       case "verify-code":
         await accounts.pairingCode(request.account).unlock.verifyCode(request.code);
         return status();
@@ -1215,6 +1229,10 @@ export default defineBackground(() => {
         return null;
       case "get-settings":
         return getSettings();
+      case "personal-view":
+        return personalSettings();
+      case "personal-set":
+        return setPersonalSettings(request.settings);
       case "agent-view":
         return agents.view();
       case "agent-set-enabled":

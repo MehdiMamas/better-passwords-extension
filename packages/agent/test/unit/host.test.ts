@@ -250,3 +250,18 @@ describe("host: several browsers", () => {
     expect(await ask(endpoint, { id: 1, op: "status" })).toMatchObject({ ok: true });
   });
 });
+
+describe("host: the extension's own errands", () => {
+  it("answers them on stdio, and a local client can't ask for them", async () => {
+    const endpoint = tmpEndpoint();
+    const b = await browser(endpoint, A);
+    // a client's message is relayed to the extension as a request, never run by the host
+    b.answer = () => ({ ok: false, error: "bad_request" });
+    expect(await ask(endpoint, { id: 1, token: "t", type: "read_pin", op: "x" })).toEqual({
+      id: 1,
+      ok: false,
+      error: "bad_request",
+    });
+    expect(b.received).toHaveLength(1);
+  });
+});

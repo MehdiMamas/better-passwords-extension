@@ -7,6 +7,7 @@ import type { AccountSettings, AccountView, Card, Credential } from "./accounts/
 import type { FieldKind } from "./autofill/fields.ts";
 import type { Scheme } from "./autofill/page-scheme.ts";
 import type { AgentView } from "./background/agent-bridge.ts";
+import type { PersonalSettings } from "./background/personal-settings.ts";
 import type { CompanionState, CompanionUpdate, StrongboxLinkState, UnlockKeysState } from "./companion.ts";
 import type {
   PasskeyAnswer,
@@ -208,6 +209,9 @@ export type Request =
   | { type: "get-settings" }
   // agent sign-in's settings page (docs/agent-sign-in.md): never a token after it's first shown
   | { type: "agent-view" }
+  // the personal build's own switches (src/background/personal-settings.ts)
+  | { type: "personal-view" }
+  | { type: "personal-set"; settings: Partial<PersonalSettings> }
   | { type: "agent-set-enabled"; enabled: boolean }
   | { type: "agent-add-client"; name: string }
   | { type: "agent-remove-client"; id: string }
@@ -582,6 +586,8 @@ interface Responses {
   "fill-card-from-menu": { result: string };
   "get-settings": Settings;
   "agent-view": AgentView;
+  "personal-view": PersonalSettings;
+  "personal-set": PersonalSettings;
   "agent-add-client": { id: string; token: string };
   "agent-set-origins": string[];
   "set-settings": Settings;

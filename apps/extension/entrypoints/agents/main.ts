@@ -109,6 +109,32 @@ function activityTable(activity: AgentView["activity"]): HTMLElement {
   );
 }
 
+/** The personal build's own switches: Chrome's prompts, and the pairing code on Windows. */
+async function personalSection(): Promise<HTMLElement> {
+  const settings = await send({ type: "personal-view" });
+  const toggle = (key: keyof typeof settings, label: string, detail: string) => {
+    const box = h("input", { type: "checkbox", checked: settings[key] });
+    box.addEventListener("change", () => void send({ type: "personal-set", settings: { [key]: box.checked } }));
+    return h("div", {}, h("label", { class: "switch" }, box, label), h("p", { textContent: detail }));
+  };
+  return h(
+    "section",
+    {},
+    h("h2", { textContent: "Personal build" }),
+    toggle("suppressSaveBubble", 'Turn off Chrome\'s own "Save password?"', "So only Better Passwords asks to save."),
+    toggle(
+      "suppressAddressAutofill",
+      "Turn off Chrome's own address autofill",
+      "Its address list on forms stops showing.",
+    ),
+    toggle(
+      "autoReadPin",
+      "Windows: enter the pairing code by itself",
+      "bp-agent reads the 6-digit code iCloud shows and enters it, also in a remote session where the code shows black. Anyone who can open this browser's popup can then pair it.",
+    ),
+  );
+}
+
 async function render(): Promise<void> {
   const view = await send({ type: "agent-view" });
   const toggle = h("input", { type: "checkbox", checked: view.enabled });
@@ -166,6 +192,7 @@ async function render(): Promise<void> {
       h("div", { class: "row" }, h("h2", { textContent: "Activity" }), clear),
       activityTable(view.activity),
     ),
+    await personalSection(),
   );
 }
 

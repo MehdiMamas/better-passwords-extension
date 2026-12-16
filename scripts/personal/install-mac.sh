@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs or updates the personal build (the fork's newest personal-v* release) for Chromium
 # browsers on this Mac, into one fixed folder that "Load unpacked" points at. The first time, it
-# also runs setup-mac.sh, which lets that build reach Apple's helper (skip with --no-setup if the
+# also runs setup-mac.sh, which lets that build reach Apple's helper. It installs bp-agent too
+# (agent sign-in and updates for this build) (skip with --no-setup if the
 # companion app already connected the browser). Usage: sh install-mac.sh [--no-setup]
 set -eu
 REPO=MehdiMamas/better-passwords-extension
@@ -26,6 +27,15 @@ rm -rf "$DIR/chrome.old"
 mv "$tmp/chrome" "$DIR/chrome"
 rm -rf "$DIR/chrome.old"
 echo "$tag" > "$DIR/installed-tag"
+
+# bp-agent: agent sign-in's relay and the updater (it swaps new releases into the folder above)
+arch=$(uname -m); [ "$arch" = "arm64" ] || arch=x64
+curl -fsSL -o "$tmp/bp-agent" "https://github.com/$REPO/releases/download/$tag/bp-agent-darwin-$arch"
+chmod +x "$tmp/bp-agent"
+"$tmp/bp-agent" install
+DATA="$HOME/Library/Application Support/Better Passwords"
+mkdir -p "$DATA"
+printf '%s\n' "$DIR/chrome" > "$DATA/extension-dir"
 
 if [ "$setup" -eq 1 ]; then
   curl -fsSL "https://raw.githubusercontent.com/$REPO/$tag/scripts/setup-mac.sh" | sh

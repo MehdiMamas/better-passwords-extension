@@ -100,6 +100,10 @@ export default defineConfig({
         // Chromium: clears a copied password from the clipboard, from an offscreen document
         // (src/clipboard.ts). Neither shows a warning when installing.
         ...(browser === "firefox" ? [] : ["offscreen", "clipboardWrite"]),
+        // personal build, Chromium: turns off Chrome's own password and address prompts (see
+        // src/background/personal-settings.ts). Chrome lists it as "change your privacy-related
+        // settings"; unpacked installs ask nothing, so keep it out of any store build.
+        ...(browser === "firefox" ? [] : ["privacy"]),
         // Chromium: an open lock on the toolbar icon on local http sign-in pages, checked by the
         // browser without running there (src/background/toolbar-hint.ts). No warning when installing.
         ...(browser === "firefox" ? [] : ["declarativeContent"]),

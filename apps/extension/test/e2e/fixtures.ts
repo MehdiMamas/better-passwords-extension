@@ -182,6 +182,16 @@ export async function menuFrame(page: Page): Promise<Frame> {
 
 const profileDirs = new WeakMap<BrowserContext, string>();
 
+/** The test's own folder (the profile is in it): for test doubles a spec registers itself. */
+export const testDir = (context: BrowserContext): string => profileDirs.get(context) ?? "";
+
+/** Registers a native host in the test's profile, as an installer would. */
+export const registerHost = (context: BrowserContext, name: string, script: string): void =>
+  writeHost(testDir(context), name, script);
+
+/** bun's absolute path, for scripts a browser starts with a minimal PATH. */
+export const bunPath = (): string => bun();
+
 type Fixtures = {
   companion: CompanionMode;
   /** The user answers every "Save password?" prompt with Not Now. */

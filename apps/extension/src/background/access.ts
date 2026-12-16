@@ -63,6 +63,8 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "unlock-with-password": "ours",
   // agent sign-in: which local programs may sign in where, so never the inline menu on a page
   "agent-view": "ours",
+  "personal-view": "ours",
+  "personal-set": "ours",
   "agent-set-enabled": "ours",
   "agent-add-client": "ours",
   "agent-remove-client": "ours",
