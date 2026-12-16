@@ -567,6 +567,13 @@
   "popup_generate_detail": {
     "message": "when signing up"
   },
+  "popup_sync_settings": {
+    "message": "Sync these settings",
+    "description": "A setting: keep the switches on this page the same on the user's other computers, through the browser's own sync."
+  },
+  "popup_sync_settings_detail": {
+    "message": "through your browser's sync, never logins"
+  },
   "popup_hide_my_email_detail": {
     "message": "iCloud+ addresses, labeled with the site's name"
   },

@@ -1517,6 +1517,7 @@ async function footer(status: Status, tabId?: number) {
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),
     iCloud,
+    option("syncSettings", t("popup_sync_settings"), t("popup_sync_settings_detail")),
     // the companion app is Mac only; elsewhere there's nothing to offer
     ...(!showsCompanion(status)
       ? []

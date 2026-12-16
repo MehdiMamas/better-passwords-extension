@@ -62,6 +62,7 @@ import { platform } from "@/src/platform.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { SaveCards } from "@/src/saving/save-cards.ts";
+import { boundedArea, SettingsSync } from "@/src/settings-sync.ts";
 import { toolbarAction } from "@/src/toolbar.ts";
 import { PendingUpdate } from "@/src/updates.ts";
 import {
@@ -104,6 +105,25 @@ export default defineBackground(() => {
   // goes with it (unlocked accounts, open menus); a call now and then keeps it, as Manifest V2 did
   if (import.meta.env.FIREFOX) setInterval(() => void browser.runtime.getPlatformInfo().catch(() => {}), 20_000);
   localizeBitwarden();
+  // the settings that follow the browser profile (src/settings-sync.ts): pulled before anything reads them
+  const settingsSync = browser.storage.sync
+    ? new SettingsSync(
+        browser.storage.local as never,
+        boundedArea(browser.storage.sync as never),
+        // opt-in: nothing touches storage.sync until the user turns it on
+        async () =>
+          ((await browser.storage.local.get("settings")).settings as Partial<Settings> | undefined)?.syncSettings ===
+          true,
+      )
+    : undefined;
+  // a sync that hangs must not hold the background: carry on with the local settings after 3 s
+  settingsReady = Promise.race([
+    settingsSync?.pull() ?? Promise.resolve(false),
+    new Promise((done) => setTimeout(done, 3000)),
+  ]).then(
+    () => undefined,
+    () => undefined,
+  );
   // the companion app is Mac only; elsewhere it's never asked, nor offered
   const companion = new Companion(undefined, undefined, async () => (await platform()) === "mac");
   /** What a Bitwarden account asks the companion app for Touch ID. */
@@ -507,6 +527,11 @@ export default defineBackground(() => {
       await browser.alarms.create(RENEW_ICLOUD, { delayInMinutes: 5, periodInMinutes: 24 * 60 });
     }
   }
+  browser.storage.onChanged.addListener((changes, area) => {
+    const incoming = area === "sync" ? changes.settings?.newValue : undefined;
+    if (incoming === undefined) return;
+    void settingsSync?.apply(incoming);
+  });
   void getSettings().then((settings) => syncHideMyEmail(settings.hideMyEmail));
 
   // What fields' menus offer (see MenuOffers)
@@ -780,6 +805,8 @@ export default defineBackground(() => {
     // what older versions kept here stays, for the accounts to start from (see accountsStore)
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
+    // switched on: take what the profile holds (or give it this computer's choices); else send the change
+    void (changes.syncSettings && !before.syncSettings ? settingsSync?.pull() : settingsSync?.push(changes));
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
     return settings;
   }
@@ -1516,7 +1543,11 @@ async function tabUrl(tabId: number): Promise<URL | undefined> {
 
 const unlockableView = ({ state }: { state: AccountState }) => !CANT_UNLOCK.includes(state);
 
+/** Settled once the profile's settings have been pulled to this computer's (see settings-sync.ts). */
+let settingsReady: Promise<void> = Promise.resolve();
+
 async function getSettings(): Promise<Settings> {
+  await settingsReady;
   const { settings } = await browser.storage.local.get("settings");
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(settings as Partial<Settings> | undefined) };
   // kept per account now (see accountsStore)

@@ -370,6 +370,11 @@ export interface Settings {
    */
   minimalMode: boolean;
   /**
+   * Keep the suggestion switches in step with the browser profile through the browser's own sync
+   * (opt-in; see settings-sync.ts). Never itself synced.
+   */
+  syncSettings: boolean;
+  /**
    * The account new logins are saved to (its id); empty: none picked, the first in the user's
    * order that saves them (see defaultAccount).
    */
@@ -394,6 +399,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hidePasskeyList: true,
   hideAddressList: true,
   minimalMode: false,
+  syncSettings: false,
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
