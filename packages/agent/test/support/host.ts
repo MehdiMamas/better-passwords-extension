@@ -1,5 +1,6 @@
 // A fake browser around a Host: it reads the host's stdout as the extension would, and answers.
 
+import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -11,7 +12,10 @@ import { Host, type HostOptions } from "../../src/host.ts";
 type Obj = Record<string, unknown>;
 
 /** A short path (unix sockets are limited to about 100 characters). */
-export const tmpEndpoint = (): string => join(mkdtempSync(join(tmpdir(), "bpa-")), "agent.sock");
+export const tmpEndpoint = (): string =>
+  process.platform === "win32"
+    ? `\\\\.\\pipe\\bpa-${randomBytes(8).toString("hex")}`
+    : join(mkdtempSync(join(tmpdir(), "bpa-")), "agent.sock");
 
 export class FakeBrowser {
   readonly stdin = new PassThrough();

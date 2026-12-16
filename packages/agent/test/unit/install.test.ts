@@ -83,11 +83,17 @@ describe("install on Windows", () => {
 describe("paths", () => {
   it("puts the socket and token where the brief says, per system", () => {
     const env = { BP_AGENT_HOME: "/h", USERNAME: "me", XDG_RUNTIME_DIR: "/run/user/1" };
-    expect(socketPath("darwin", env)).toBe("/h/Library/Application Support/Better Passwords/agent.sock");
-    expect(tokenPath("darwin", env)).toBe("/h/Library/Application Support/Better Passwords/agent-token");
-    expect(socketPath("linux", env)).toBe("/run/user/1/better-passwords/agent.sock");
-    expect(socketPath("linux", { BP_AGENT_HOME: "/h" })).toBe("/h/.config/better-passwords/agent.sock");
-    expect(tokenPath("linux", env)).toBe("/h/.config/better-passwords/agent-token");
+    expect(socketPath("darwin", env)).toBe(
+      join("/", "h", "Library", "Application Support", "Better Passwords", "agent.sock"),
+    );
+    expect(tokenPath("darwin", env)).toBe(
+      join("/", "h", "Library", "Application Support", "Better Passwords", "agent-token"),
+    );
+    expect(socketPath("linux", env)).toBe(join("/", "run", "user", "1", "better-passwords", "agent.sock"));
+    expect(socketPath("linux", { BP_AGENT_HOME: "/h" })).toBe(
+      join("/", "h", ".config", "better-passwords", "agent.sock"),
+    );
+    expect(tokenPath("linux", env)).toBe(join("/", "h", ".config", "better-passwords", "agent-token"));
     // the pipe is named after the user's private relay key, not their (guessable) name
     const home = mkdtempSync(join(tmpdir(), "bp-paths-"));
     const pipe = socketPath("win32", { BP_AGENT_HOME: home, APPDATA: home, USERNAME: "me" });
