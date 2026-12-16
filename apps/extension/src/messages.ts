@@ -6,6 +6,7 @@ import type { StrongboxSetup } from "./accounts/strongbox/link.ts";
 import type { AccountSettings, AccountView, Card, Credential } from "./accounts/types.ts";
 import type { FieldKind } from "./autofill/fields.ts";
 import type { Scheme } from "./autofill/page-scheme.ts";
+import type { AgentView } from "./background/agent-bridge.ts";
 import type { CompanionState, CompanionUpdate, StrongboxLinkState, UnlockKeysState } from "./companion.ts";
 import type {
   PasskeyAnswer,
@@ -205,6 +206,14 @@ export type Request =
   /** Ends the session and restarts the extension, installing the version the browser downloaded. */
   | { type: "install-update" }
   | { type: "get-settings" }
+  // agent sign-in's settings page (docs/agent-sign-in.md): never a token after it's first shown
+  | { type: "agent-view" }
+  | { type: "agent-set-enabled"; enabled: boolean }
+  | { type: "agent-add-client"; name: string }
+  | { type: "agent-remove-client"; id: string }
+  | { type: "agent-set-origins"; id: string; origins: string[] }
+  | { type: "agent-set-profile-name"; name: string }
+  | { type: "agent-clear-activity" }
   | { type: "set-settings"; settings: Partial<Settings> }
   | { type: "set-account-settings"; account: string; settings: Partial<AccountSettings> }
   // inline menu → background → content script of the same tab
@@ -571,6 +580,9 @@ interface Responses {
   "list-cards": CardRef[];
   "fill-card-from-menu": { result: string };
   "get-settings": Settings;
+  "agent-view": AgentView;
+  "agent-add-client": { id: string; token: string };
+  "agent-set-origins": string[];
   "set-settings": Settings;
   "set-account-settings": AccountSettings;
   "autofill-status": AutofillStatus;

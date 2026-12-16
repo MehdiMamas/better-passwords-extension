@@ -1,0 +1,135 @@
+// Agent sign-in's link to the local agent program: the client list it keeps (only a token's hash),
+// the sites it accepts, and the native port it opens only while the switch is on. Tokens are made up.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Accounts } from "../../src/accounts/registry.ts";
+import { AGENT_HOST, AgentBridge, exactOrigin, sha256 } from "../../src/background/agent-bridge.ts";
+
+type Listener = (message: unknown) => void;
+
+function fakeBrowser() {
+  const store: Record<string, unknown> = {};
+  const changeListeners: ((changes: Record<string, unknown>, area: string) => void)[] = [];
+  const posted: unknown[] = [];
+  const ports: { onMessage: Listener[]; onDisconnect: (() => void)[]; disconnected: boolean }[] = [];
+  const connectNative = vi.fn((_name: string) => {
+    const state = { onMessage: [] as Listener[], onDisconnect: [] as (() => void)[], disconnected: false };
+    ports.push(state);
+    return {
+      postMessage: (m: unknown) => posted.push(m),
+      disconnect: () => {
+        state.disconnected = true;
+      },
+      onMessage: { addListener: (l: Listener) => state.onMessage.push(l) },
+      onDisconnect: { addListener: (l: () => void) => state.onDisconnect.push(l) },
+    };
+  });
+  const existing = (globalThis as { browser?: Record<string, unknown> }).browser;
+  (globalThis as { browser?: unknown }).browser = {
+    ...existing,
+    runtime: { connectNative, lastError: undefined },
+    storage: {
+      local: {
+        get: async (key: string) => ({ [key]: structuredClone(store[key]) }),
+        set: async (items: Record<string, unknown>) => {
+          Object.assign(store, structuredClone(items));
+          for (const l of changeListeners) l(Object.fromEntries(Object.keys(items).map((k) => [k, {}])), "local");
+        },
+      },
+      onChanged: { addListener: (l: (typeof changeListeners)[number]) => changeListeners.push(l) },
+    },
+  };
+  return { store, posted, ports, connectNative };
+}
+
+const accounts = {
+  anyUnlocked: true,
+  logins: async () => [],
+  credential: async () => ({ username: "", password: "" }),
+};
+
+function bridge() {
+  return new AgentBridge({
+    tabUrl: async () => undefined,
+    tabs: async () => [],
+    pageAccount: async () => undefined,
+    accounts: accounts as unknown as Pick<Accounts, "logins" | "credential" | "anyUnlocked">,
+    fill: async () => false,
+  });
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe("agent bridge", () => {
+  let b: ReturnType<typeof fakeBrowser>;
+  beforeEach(() => {
+    b = fakeBrowser();
+  });
+
+  it("keeps only a new client's token hash, and never shows either again", async () => {
+    const agents = bridge();
+    const { id, token } = await agents.addClient("Claude Code");
+    expect(token.startsWith(`${id}.`)).toBe(true);
+    expect(id).toMatch(/^claude-code-[0-9a-f]{6}$/);
+    const stored = JSON.stringify(b.store);
+    expect(stored).not.toContain(token);
+    expect(stored).toContain(await sha256(token));
+    const view = JSON.stringify(await agents.view());
+    expect(view).not.toContain(token);
+    expect(view).not.toContain(await sha256(token));
+  });
+
+  it("accepts exact https sites and refuses anything else", async () => {
+    expect(exactOrigin("github.com")).toBe("https://github.com");
+    expect(exactOrigin("https://github.com/login")).toBe("https://github.com");
+    for (const bad of [
+      "http://github.com",
+      "https://*.github.com",
+      "https://user:pw@github.com",
+      "localhost",
+      "nope",
+    ]) {
+      expect(exactOrigin(bad)).toBeUndefined();
+    }
+    const agents = bridge();
+    const { id } = await agents.addClient("Codex");
+    expect(await agents.setOrigins(id, ["github.com", "https://github.com"])).toEqual(["https://github.com"]);
+    await expect(agents.setOrigins(id, ["http://github.com"])).rejects.toThrow(/https/);
+  });
+
+  it("opens the port only while on, says which profile it is, and answers through AgentSignIn", async () => {
+    const agents = bridge();
+    await agents.start();
+    expect(b.connectNative).not.toHaveBeenCalled();
+
+    const { token } = await agents.addClient("Claude Code");
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.posted).toHaveLength(1));
+    expect(b.connectNative).toHaveBeenCalledWith(AGENT_HOST);
+    const profile = (await agents.view()).profile;
+    expect(b.posted[0]).toEqual({ type: "hello", profile: profile.id, name: profile.name });
+
+    const port = b.ports[0] as (typeof b.ports)[number];
+    for (const l of port.onMessage) l({ hid: 7, request: { token, op: "status" } });
+    for (const l of port.onMessage) l({ request: { token, op: "status" } });
+    await vi.waitFor(() => expect(b.posted).toHaveLength(2));
+    await settle();
+    expect(b.posted.slice(1)).toEqual([{ hid: 7, reply: { ok: true, op: "status", locked: false } }]);
+
+    await agents.setEnabled(false);
+    await vi.waitFor(() => expect(port.disconnected).toBe(true));
+  });
+
+  it("refuses a revoked client's token at once", async () => {
+    const agents = bridge();
+    await agents.start();
+    const { id, token } = await agents.addClient("Claude Code");
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.ports).toHaveLength(1));
+    await agents.removeClient(id);
+    const port = b.ports[0] as (typeof b.ports)[number];
+    for (const l of port.onMessage) l({ hid: 1, request: { token, op: "status" } });
+    await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === 1)).toBe(true));
+    expect(b.posted.at(-1)).toEqual({ hid: 1, reply: { ok: false, error: "unauthorized" } });
+  });
+});

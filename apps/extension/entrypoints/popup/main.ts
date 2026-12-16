@@ -1605,6 +1605,9 @@ function accountsSection(
   const several = listed.length > 1;
   const manage = h("button", { class: "link", textContent: t("popup_manage") });
   manage.addEventListener("click", () => void openSetup("accounts"));
+  // personal build: agent sign-in's settings (docs/agent-sign-in.md)
+  const agentsLink = h("button", { class: "link", textContent: "Agents…" });
+  agentsLink.addEventListener("click", () => void browser.tabs.create({ url: browser.runtime.getURL("/agents.html") }));
   const rows = listed.map((account) => {
     let action: HTMLButtonElement | null = null;
     const button = (label: string, run: () => void) => {
@@ -1681,7 +1684,7 @@ function accountsSection(
   return h(
     "section",
     { class: "accounts" },
-    h("div", { class: "actions" }, h("h2", { textContent: t("popup_accounts") }), manage),
+    h("div", { class: "actions" }, h("h2", { textContent: t("popup_accounts") }), agentsLink, manage),
     ...rows,
     ...saveTo,
   );

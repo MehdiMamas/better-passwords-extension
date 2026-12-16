@@ -19,10 +19,12 @@ import {
 import { SAVE_KINDS, SAVE_TO_SETTING } from "@/src/accounts/save-to.ts";
 import { createStrongboxLink, strongboxEntry, syncStrongboxAccounts } from "@/src/accounts/strongbox/index.ts";
 import { type Account, type AccountSettings, type AccountState, NO_TAB, type Tab } from "@/src/accounts/types.ts";
+import { fixedAccount } from "@/src/agent-page.ts";
 import { HME_CONSENT_PORT, hasHideMyEmailConsent } from "@/src/aliases/icloud/consent.ts";
 import { ICloudAliases } from "@/src/aliases/icloud/provider.ts";
 import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
+import { AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
@@ -1178,6 +1180,20 @@ export default defineBackground(() => {
         return null;
       case "get-settings":
         return getSettings();
+      case "agent-view":
+        return agents.view();
+      case "agent-set-enabled":
+        return agents.setEnabled(request.enabled === true);
+      case "agent-add-client":
+        return agents.addClient(String(request.name));
+      case "agent-remove-client":
+        return agents.removeClient(String(request.id));
+      case "agent-set-origins":
+        return agents.setOrigins(String(request.id), Array.isArray(request.origins) ? request.origins.map(String) : []);
+      case "agent-set-profile-name":
+        return agents.setProfileName(String(request.name));
+      case "agent-clear-activity":
+        return agents.clearActivity();
       case "set-settings":
         return saveSettings(request.settings);
       case "set-account-settings": {
@@ -1397,6 +1413,37 @@ export default defineBackground(() => {
       return anySite || isSameSiteFrame(result, tab.url) ? [{ frameId, origin: result }] : [];
     });
   }
+
+  // Agent sign-in (docs/agent-sign-in.md): off until the user turns it on in its settings page. It
+  // fills the way the popup does (the page and its own-origin frames, each checking its own origin),
+  // never another site's frame and never "Fill anyway".
+  const agents = new AgentBridge({
+    tabUrl: async (tabId) => (await browser.tabs.get(tabId).catch(() => undefined))?.url,
+    tabs: async () =>
+      (await browser.tabs.query({})).flatMap((tab) =>
+        tab.id !== undefined && tab.url ? [{ id: tab.id, url: tab.url }] : [],
+      ),
+    accounts,
+    pageAccount: async (tabId) => {
+      const [injection] = await browser.scripting.executeScript({ target: { tabId }, func: fixedAccount });
+      return typeof injection?.result === "string" ? injection.result : undefined;
+    },
+    fill: async (tabId, origin, credential) => {
+      for (const frameId of await pageFrames(tabId)) {
+        const [injection] = await browser.scripting.executeScript({
+          target: { tabId, frameIds: [frameId] },
+          func: fillCredentials,
+          args: [origin, credential.username, credential.password],
+        });
+        if (injection?.result === "filled") {
+          memory.signedInWith(tabId, new URL(origin).hostname, credential.username);
+          return true;
+        }
+      }
+      return false;
+    },
+  });
+  void accounts.ready.then(() => agents.start());
 
   /** The frames that may be filled for the tab, the page's own first. */
   async function pageFrames(tabId: number): Promise<number[]> {

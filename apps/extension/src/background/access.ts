@@ -61,6 +61,14 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "allow-insecure-host": "popup",
 
   "unlock-with-password": "ours",
+  // agent sign-in: which local programs may sign in where, so never the inline menu on a page
+  "agent-view": "ours",
+  "agent-set-enabled": "ours",
+  "agent-add-client": "ours",
+  "agent-remove-client": "ours",
+  "agent-set-origins": "ours",
+  "agent-set-profile-name": "ours",
+  "agent-clear-activity": "ours",
   "bitwarden-sign-in": "ours",
   "bitwarden-server": "ours",
   "bitwarden-send-email-code": "ours",

@@ -1,7 +1,6 @@
-// Agent sign-in, proof of concept (issue #70): what the background decides when a local program
-// the user authorized asks to sign in on a tab. Off by default; nothing calls this yet. The
-// transport (a local socket or pipe behind a native host) is a separate decision, see
-// docs/agent-sign-in.md. Every reply is built from the fields below only: a password, code or key
+// Agent sign-in (issue #70): what the background decides when a local program the user authorized
+// asks to sign in on a tab. Off by default. The transport is a native host (packages/agent) that
+// relays requests from a local socket or pipe, see docs/agent-sign-in.md. Every reply is built from the fields below only: a password, code or key
 // never enters one, whatever the provider returns.
 
 import type { Accounts } from "../accounts/registry.ts";
@@ -42,6 +41,7 @@ export type AgentError =
   | "locked"
   | "rate_limited"
   | "no_login"
+  | "username_mismatch"
   | "stale_choice"
   | "declined"
   | "fill_failed"
@@ -49,6 +49,7 @@ export type AgentError =
 
 export type AgentReply =
   | { ok: true; op: "status"; locked: boolean }
+  | { ok: true; op: "tabs"; tabs: { tabId: number; origin: string }[] }
   | { ok: true; op: "logins"; origin: string; logins: { choice: string; username: string }[] }
   | { ok: true; op: "sign_in"; origin: string; filled: true }
   | { ok: false; error: AgentError };
@@ -68,10 +69,17 @@ export interface AgentDeps {
   profile: string;
   /** The tab's URL as the browser reports it now, or undefined if there's no such tab. */
   tabUrl(tabId: number): Promise<string | undefined>;
+  /** Every open tab of this profile with its URL. */
+  tabs(): Promise<{ id: number; url: string }[]>;
+  /**
+   * The account the page shows as fixed (a read-only or hidden username, an account chip), if any:
+   * a password-only step that would refuse another account's password.
+   */
+  pageAccount(tabId: number, origin: string): Promise<string | undefined>;
   accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked">;
   /**
-   * Fills the tab's sign-in form on `origin`. Which frame and fields, and how the page's own origin
-   * check runs, is the open wiring question in docs/agent-sign-in.md.
+   * Fills the tab's sign-in form on `origin`: the top frame and its own-origin frames, each checking
+   * its own origin before writing (the popup's fill path, see docs/agent-sign-in.md).
    */
   fill(tabId: number, origin: string, credential: Credential): Promise<boolean>;
   audit(event: AgentEvent): void;
@@ -85,6 +93,7 @@ interface Choice {
   tabId: number;
   origin: string;
   ref: string;
+  username: string;
   expires: number;
 }
 
@@ -126,10 +135,18 @@ export class AgentSignIn {
     // only an authenticated client's words reach the activity list, and only known op names
     const op = r.op;
     event.client = known.id;
-    if (op !== "status" && op !== "logins" && op !== "sign_in") return fail("bad_request");
+    if (op !== "status" && op !== "tabs" && op !== "logins" && op !== "sign_in") return fail("bad_request");
     event.op = op;
 
     if (op === "status") return { ok: true, op: "status", locked: !this.deps.accounts.anyUnlocked };
+    if (op === "tabs") {
+      // only tabs on this client's own origins: it learns nothing about the others
+      const tabs = (await this.deps.tabs()).flatMap(({ id, url }) => {
+        const origin = fillableUrl(url)?.origin;
+        return origin && known.origins.includes(origin) ? [{ tabId: id, origin }] : [];
+      });
+      return { ok: true, op: "tabs", tabs };
+    }
     if (typeof r.tabId !== "number" || !Number.isInteger(r.tabId) || !str(r.origin)) return fail("bad_request");
     const tabId = r.tabId;
     const origin = r.origin;
@@ -159,6 +176,7 @@ export class AgentSignIn {
             tabId,
             origin,
             ref: login.ref,
+            username: login.username,
             expires: now + AGENT_CHOICE_MS,
           });
           return { choice, username: login.username };
@@ -175,6 +193,9 @@ export class AgentSignIn {
     }
     if (!this.#take(known.id)) return fail("rate_limited");
     this.#choices.delete(r.choice);
+    // a page that shows which account it signs in (a password-only step) refuses any other's password
+    const shown = await this.deps.pageAccount(tabId, origin).catch(() => undefined);
+    if (shown && shown.trim().toLowerCase() !== choice.username.trim().toLowerCase()) return fail("username_mismatch");
 
     let credential: Credential;
     try {
@@ -198,11 +219,15 @@ export class AgentSignIn {
   async #authorized(r: Record<string, unknown>): Promise<AgentClient | AgentError> {
     const settings = await this.deps.settings();
     if (!settings.enabled) return "disabled";
-    if (!str(r.client) || !str(r.token) || !str(r.profile)) return "bad_request";
-    const known = settings.clients.find((c) => c.id === r.client);
+    if (!str(r.token)) return "bad_request";
+    // a token names its client: "<client id>.<secret>"; older callers may name it on its own
+    const client = str(r.client) ? r.client : r.token.split(".")[0];
+    if (r.profile !== undefined && !str(r.profile)) return "bad_request";
+    const known = settings.clients.find((c) => c.id === client);
     if (!known || known.tokenHash !== (await this.deps.hash(r.token))) return "unauthorized";
-    // a guard against a request routed to the wrong browser profile, not against an attacker
-    if (r.profile !== this.deps.profile) return "wrong_profile";
+    // a guard against a request routed to the wrong browser profile, not against an attacker; the
+    // native host already routes by profile, so a request may leave it out
+    if (r.profile !== undefined && r.profile !== this.deps.profile) return "wrong_profile";
     return known;
   }
 

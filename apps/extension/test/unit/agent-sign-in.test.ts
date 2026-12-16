@@ -61,6 +61,7 @@ async function setup(options: Options = {}) {
   if (options.credential) accounts.credential = options.credential;
 
   const tabs = new Map<number, string>([[1, `${ORIGIN}/login`]]);
+  let shownAccount: string | undefined;
   const fills: { tabId: number; origin: string; credential: Credential }[] = [];
   const events: AgentEvent[] = [];
   const replies: AgentReply[] = [];
@@ -77,6 +78,8 @@ async function setup(options: Options = {}) {
     settings: async () => settings,
     profile: "profile-1",
     tabUrl: async (id) => tabs.get(id),
+    tabs: async () => [...tabs].map(([id, url]) => ({ id, url })),
+    pageAccount: async () => shownAccount,
     accounts,
     fill: async (tabId, origin, credential) => {
       fills.push({ tabId, origin, credential });
@@ -113,6 +116,9 @@ async function setup(options: Options = {}) {
     asCodex,
     list,
     choiceFor,
+    showAccount: (username: string | undefined) => {
+      shownAccount = username;
+    },
     tick: (ms: number) => {
       clock += ms;
     },
@@ -274,6 +280,8 @@ describe("Agent sign-in", () => {
       settings: async () => t.settings,
       profile: "profile-1",
       tabUrl: async (id) => t.tabs.get(id),
+      tabs: async () => [],
+      pageAccount: async () => undefined,
       accounts: t.accounts,
       fill: async () => true,
       audit: () => {},
@@ -377,6 +385,8 @@ describe("Agent sign-in", () => {
         settings: async () => t.settings,
         profile: "profile-1",
         tabUrl: async (id) => t.tabs.get(id),
+        tabs: async () => [],
+        pageAccount: async () => undefined,
         accounts: t.accounts,
         fill,
         audit: () => {},
@@ -399,6 +409,8 @@ describe("Agent sign-in", () => {
       settings: () => Promise.reject(new Error("storage gone")),
       profile: "profile-1",
       tabUrl: async (id) => t.tabs.get(id),
+      tabs: async () => [],
+      pageAccount: async () => undefined,
       accounts: t.accounts,
       fill: async () => true,
       audit: () => {
@@ -478,5 +490,80 @@ describe("Agent sign-in", () => {
       { client: "claude-code", op: "logins", origin: ORIGIN, outcome: "ok" },
       { client: "claude-code", op: "logins", origin: "https://attacker.example", outcome: "site_not_allowed" },
     ]);
+  });
+
+  describe("tabs", () => {
+    it("lists only the tabs on the client's own origins", async () => {
+      const t = await setup();
+      t.tabs.set(2, `${OTHER}/sign-in`);
+      t.tabs.set(3, "https://private.example/inbox");
+      expect(await t.ask({ op: "tabs" })).toEqual({ ok: true, op: "tabs", tabs: [{ tabId: 1, origin: ORIGIN }] });
+      expect(await t.asCodex({ op: "tabs" })).toEqual({
+        ok: true,
+        op: "tabs",
+        tabs: [
+          { tabId: 1, origin: ORIGIN },
+          { tabId: 2, origin: OTHER },
+        ],
+      });
+    });
+
+    it("never lists a plain http tab, even on an allowed host", async () => {
+      const t = await setup();
+      t.tabs.set(1, "http://example.com/login");
+      expect(await t.ask({ op: "tabs" })).toEqual({ ok: true, op: "tabs", tabs: [] });
+    });
+  });
+
+  describe("a token that names its client", () => {
+    it("signs in with only the token, and refuses a token for another client's id", async () => {
+      const token = "claude-code.synthetic-secret";
+      const t = await setup({
+        settings: {
+          enabled: true,
+          clients: [{ id: "claude-code", name: "Claude Code", tokenHash: sha(token), origins: [ORIGIN] }],
+        },
+      });
+      const listed = await t.agent.handle({ token, op: "logins", tabId: 1, origin: ORIGIN });
+      expect(listed).toMatchObject({ ok: true, op: "logins" });
+      expect(await t.agent.handle({ token: "codex.synthetic-secret", op: "status" })).toEqual({
+        ok: false,
+        error: "unauthorized",
+      });
+    });
+
+    it("accepts a request with no profile, refuses one for another profile", async () => {
+      const t = await setup();
+      expect(await t.agent.handle({ client: "claude-code", token: TOKEN, op: "status" })).toMatchObject({ ok: true });
+      expect(await t.ask({ op: "status", profile: "profile-2" })).toEqual({ ok: false, error: "wrong_profile" });
+    });
+  });
+
+  describe("a page that shows a fixed account", () => {
+    it("fills the login of the account the page shows", async () => {
+      const t = await setup();
+      t.showAccount("Alice");
+      const choice = await t.choiceFor("alice");
+      expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toMatchObject({ ok: true });
+      expect(t.fills).toHaveLength(1);
+    });
+
+    it("refuses another account's login before reading its password", async () => {
+      let reads = 0;
+      const t = await setup();
+      const read = t.accounts.credential.bind(t.accounts);
+      t.accounts.credential = (...args) => {
+        reads++;
+        return read(...args);
+      };
+      t.showAccount("alice");
+      const choice = await t.choiceFor("ops");
+      expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toEqual({
+        ok: false,
+        error: "username_mismatch",
+      });
+      expect(reads).toBe(0);
+      expect(t.fills).toHaveLength(0);
+    });
   });
 });
