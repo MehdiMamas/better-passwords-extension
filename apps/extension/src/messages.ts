@@ -392,6 +392,8 @@ export interface Settings {
    * or save card, and the shortcut and right-click menu do nothing. The popup still lists logins.
    */
   neverOfferOn: string[];
+  /** The right-click menu on fields: fill the page's login, copy its username, password or code. */
+  contextMenu: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -412,6 +414,7 @@ export const DEFAULT_SETTINGS: Settings = {
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
   neverOfferOn: [],
+  contextMenu: true,
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */

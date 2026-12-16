@@ -1,10 +1,13 @@
 // Chromium only: the background's worker has no document to write the clipboard from, so it opens
-// this page to clear it (see src/clipboard.ts), then closes it.
+// this page to clear it or to copy for the user (see src/clipboard.ts), then closes it.
 
-import { CLEAR_CLIPBOARD_MESSAGE, writeEmptyClipboard } from "@/src/clipboard.ts";
+import { CLEAR_CLIPBOARD_MESSAGE, WRITE_CLIPBOARD_MESSAGE, writeEmptyClipboard } from "@/src/clipboard.ts";
 
-browser.runtime.onMessage.addListener((message: { type?: unknown }, sender, sendResponse) => {
-  if (sender.id !== browser.runtime.id || message.type !== CLEAR_CLIPBOARD_MESSAGE) return false;
-  sendResponse(writeEmptyClipboard(document));
+browser.runtime.onMessage.addListener((message: { type?: unknown; text?: unknown }, sender, sendResponse) => {
+  if (sender.id !== browser.runtime.id) return false;
+  if (message.type === CLEAR_CLIPBOARD_MESSAGE) sendResponse(writeEmptyClipboard(document));
+  else if (message.type === WRITE_CLIPBOARD_MESSAGE && typeof message.text === "string") {
+    sendResponse(writeEmptyClipboard(document, message.text));
+  } else return false;
   return false;
 });

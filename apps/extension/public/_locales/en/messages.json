@@ -2109,5 +2109,29 @@
   "popup_shortcut_none": {
     "message": "Set a keyboard shortcut to fill a login in your browser's extension shortcuts.",
     "description": "Under the settings, when no keys are set for the fill shortcut."
+  },
+  "menu_fill_login": {
+    "message": "Fill login",
+    "description": "A right-click menu item on a field: fills the page's saved login."
+  },
+  "menu_copy_username": {
+    "message": "Copy username",
+    "description": "A right-click menu item on a field."
+  },
+  "menu_copy_password": {
+    "message": "Copy password",
+    "description": "A right-click menu item on a field."
+  },
+  "menu_copy_code": {
+    "message": "Copy verification code",
+    "description": "A right-click menu item on a field, shown when the page's login has a code."
+  },
+  "popup_context_menu": {
+    "message": "Show in the right-click menu",
+    "description": "A setting: right-clicking a field offers to fill the login or copy its username, password or code."
+  },
+  "popup_context_menu_detail": {
+    "message": "Fill the login or copy its username, password or code from a field's menu",
+    "description": "Explains that setting."
   }
 }

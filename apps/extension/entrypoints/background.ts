@@ -27,13 +27,20 @@ import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
+import { ContextMenu, MENU_ITEMS } from "@/src/background/context-menu.ts";
 import { FillShortcut } from "@/src/background/fill-shortcut.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
-import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
+import {
+  askToClearClipboard,
+  CLEAR_CLIPBOARD_ALARM,
+  CLEAR_CLIPBOARD_MS,
+  clearClipboard,
+  copyFromBackground,
+} from "@/src/clipboard.ts";
 import { Companion } from "@/src/companion.ts";
 import { fillCredentials } from "@/src/fill.ts";
 import { t } from "@/src/i18n.ts";
@@ -785,6 +792,7 @@ export default defineBackground(() => {
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
+    if (settings.contextMenu !== before.contextMenu) await syncContextMenu(settings.contextMenu);
     return settings;
   }
 
@@ -1526,6 +1534,60 @@ export default defineBackground(() => {
     await Promise.all([accounts.ready, insecureHosts.ready]);
     const tabId = tab?.id ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
     if (tabId !== undefined) await shortcut.run(tabId).catch(() => {});
+  });
+
+  // The right-click menu on fields (the setting contextMenu): the shortcut's fill, and copies
+  const allowedHere = async (tabId: number) => {
+    const url = await tabUrl(tabId).catch(() => undefined);
+    return url !== undefined && !neverOffersOn((await getSettings()).neverOfferOn, url.hostname);
+  };
+  const contextMenu = new ContextMenu({
+    menus: browser.contextMenus as never,
+    title: (item) =>
+      item === MENU_ITEMS.fill
+        ? t("menu_fill_login")
+        : item === MENU_ITEMS.username
+          ? t("menu_copy_username")
+          : item === MENU_ITEMS.password
+            ? t("menu_copy_password")
+            : t("menu_copy_code"),
+    allowed: allowedHere,
+    fill: (tabId) => shortcut.run(tabId),
+    login: (tabId) => shortcut.current(tabId),
+    credential: async (tabId, ref) => (await credentialFor(tabId, ref)).credential,
+    code: async (tabId) => {
+      const [first] = (await offers.oneTimeCodes(tabId)).codes;
+      return first && (await offers.oneTimeCodeDigits(tabId, first.id)).code;
+    },
+    hasCode: async (tabId) => accounts.anyUnlocked && (await offers.oneTimeCodes(tabId)).codes.length > 0,
+    copy: async (text) => {
+      if (!(await copyFromBackground(text))) return false;
+      clearClipboardLater();
+      return true;
+    },
+    contexts: import.meta.env.FIREFOX ? ["editable", "password"] : ["editable"],
+  });
+  const syncContextMenu = (on: boolean) => contextMenu.sync(on).catch(() => {});
+  void getSettings().then((settings) => syncContextMenu(settings.contextMenu));
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    if (tab?.id === undefined) return;
+    // first, while handling the click: Firefox asks for the permission to clear a copy only then
+    const copies = askToClearClipboard();
+    void accounts.ready
+      .then(() => contextMenu.choose(String(info.menuItemId), tab.id as number, copies))
+      .catch(() => {});
+  });
+  const showCode = (tabId: number | undefined) => {
+    if (tabId !== undefined) void contextMenu.showCode(tabId);
+  };
+  browser.tabs.onActivated.addListener(({ tabId }) => showCode(tabId));
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.status === "complete") showCode(tabId);
+  });
+  accounts.onOneTimeCodesChanged(() => {
+    void browser.tabs.query({ active: true }).then((tabs) => {
+      for (const tab of tabs) showCode(tab.id);
+    });
   });
 
   browser.runtime.onMessage.addListener((request: Request & { menuNonce?: unknown }, sender, sendResponse) => {
