@@ -24,12 +24,18 @@ import { HME_CONSENT_PORT, hasHideMyEmailConsent } from "@/src/aliases/icloud/co
 import { ICloudAliases } from "@/src/aliases/icloud/provider.ts";
 import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
-import { AgentBridge } from "@/src/background/agent-bridge.ts";
+import { AGENT_HOST, AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
+import {
+  isPersonal,
+  PERSONAL_CHECK_MINUTES,
+  PERSONAL_REPO,
+  PersonalUpdates,
+} from "@/src/background/personal-update.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
 import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
@@ -76,6 +82,7 @@ import {
 } from "@/src/url-policy.ts";
 
 const KEEP_ALIVE = "keep-alive";
+const PERSONAL_UPDATE = "personal-update";
 /** Looks daily at whether the icloud.com sign-in is due a renewal (see ICloudAliases.renewIfDue). */
 const RENEW_ICLOUD = "renew-icloud";
 
@@ -244,10 +251,38 @@ export default defineBackground(() => {
   // A downloaded version installs when that loses nothing: right away while locked, else once the
   // session ends, or when the user asks in the popup. One waiting a day takes the user's next break
   // (Firefox on macOS reports no screen lock, so an hour away counts too).
+  // the personal build has no store: the agent program swaps a staged release in first (docs/personal.md)
+  const personal = isPersonal(browser.runtime.getManifest())
+    ? new PersonalUpdates({
+        current: browser.runtime.getManifest().version,
+        releases: async () =>
+          (
+            await fetch(`https://api.github.com/repos/${PERSONAL_REPO}/releases?per_page=20`, { cache: "no-store" })
+          ).json(),
+        native: (message) => browser.runtime.sendNativeMessage(AGENT_HOST, message),
+      })
+    : undefined;
   const updates = new PendingUpdate({
     busy: () => accounts.busy,
-    restart: () => browser.runtime.reload(),
+    restart: () => {
+      if (!personal?.staged) return browser.runtime.reload();
+      void personal.apply().then(
+        (swapped) => swapped && browser.runtime.reload(),
+        () => {},
+      );
+    },
   });
+  if (personal) {
+    const checkPersonal = () =>
+      personal.check().then(
+        (version) => version && updates.available(version),
+        () => {},
+      );
+    void browser.alarms.create(PERSONAL_UPDATE, { delayInMinutes: 1, periodInMinutes: PERSONAL_CHECK_MINUTES });
+    browser.alarms.onAlarm.addListener((alarm) => {
+      if (alarm.name === PERSONAL_UPDATE) void checkPersonal();
+    });
+  }
   browser.runtime.onUpdateAvailable.addListener(({ version }) => updates.available(version));
   accounts.onChange(() => updates.applyIfHarmless());
   browser.idle.setDetectionInterval(60 * 60);
