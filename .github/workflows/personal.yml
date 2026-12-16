@@ -1,0 +1,55 @@
+name: Personal build
+
+# The fork's own channel (MehdiMamas/better-passwords-extension#personal): each push to main that
+# passes the checks becomes a GitHub release `personal-v<upstream version>.<run>`, with the Chrome
+# and Firefox ZIPs. Never sent to a store. Upstream's own release job is skipped in the fork.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # the release and its tag
+
+concurrency:
+  group: personal-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'MehdiMamas/better-passwords-extension'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Upstream version
+        id: base
+        run: |
+          git fetch --quiet --tags https://github.com/fanckush/better-passwords-extension.git 'refs/tags/extension-v*:refs/tags/extension-v*'
+          tag=$(git tag --list 'extension-v*' --sort=-v:refname --merged HEAD | grep -v -- '-' | head -1)
+          echo "version=${tag#extension-v}" >> "$GITHUB_OUTPUT"
+      - name: Build the ZIPs
+        working-directory: apps/extension
+        env:
+          PERSONAL_BASE: ${{ steps.base.outputs.version }}
+          PERSONAL_BUILD: ${{ github.run_number }}
+        run: bunx wxt zip && bunx wxt zip -b firefox
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.base.outputs.version }}.${{ github.run_number }}
+        run: |
+          cd apps/extension/.output
+          for f in better-passwords-*-chrome.zip better-passwords-*-firefox.zip; do
+            mv "$f" "${f/better-passwords-*-/better-passwords-personal-}"
+          done
+          gh release create "personal-v$VERSION" better-passwords-personal-chrome.zip better-passwords-personal-firefox.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Personal $VERSION" \
+            --notes "Upstream ${VERSION%.*} plus the personal changes on main at $GITHUB_SHA."

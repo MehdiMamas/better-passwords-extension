@@ -228,7 +228,7 @@ jobs:
     needs: [ci, plan]
     # !cancelled() instead of the implicit success(): that one also looks at the jobs CI waited
     # for, and any of them skipped (nothing to check) would skip the release
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.plan.outputs.extension != '' }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.plan.outputs.extension != '' && github.repository == 'fanckush/better-passwords-extension' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

@@ -1,9 +1,17 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
 import { DISPLAY_NAME, EXTENSION_PUBLIC_KEY, FILL_MATCHES, FIREFOX_EXTENSION_ID } from "./src/config.ts";
+
+// Personal builds (the fork's personal.yml) add the run number as a fourth part, so each one is newer
+// than the last and than the upstream version it's based on.
+const PERSONAL_BUILD = process.env.PERSONAL_BUILD;
+// the upstream release it's based on (package.json holds 1.0.0 until semantic-release stamps it)
+const BASE_VERSION: string =
+  process.env.PERSONAL_BASE ?? JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).version;
 
 const EXTENSION_CSP =
   // wasm: Argon2id, for Bitwarden accounts that derive their key with it (hash-wasm)
@@ -71,6 +79,9 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: ({ browser }) => {
     return {
+      ...(PERSONAL_BUILD
+        ? { version: `${BASE_VERSION}.${PERSONAL_BUILD}`, version_name: `${BASE_VERSION}-personal.${PERSONAL_BUILD}` }
+        : {}),
       // the stores' title and summary, in the browser's language (public/_locales). Other password
       // managers go in the description, never the name (their trademark rules).
       name: browser === "firefox" ? "__MSG_store_title_firefox__" : "__MSG_store_title__",

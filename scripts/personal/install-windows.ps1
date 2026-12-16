@@ -1,0 +1,40 @@
+# Installs or updates the personal build (the fork's newest personal-v* release) for Chromium
+# browsers on this PC, into one fixed folder that "Load unpacked" points at. The first time, it also
+# runs setup-windows.ps1, which lets that build reach the iCloud for Windows helper.
+# Usage: powershell -ExecutionPolicy Bypass -File install-windows.ps1 [-NoSetup]
+param([switch]$NoSetup)
+$ErrorActionPreference = 'Stop'
+$Repo = 'MehdiMamas/better-passwords-extension'
+$Dir = Join-Path $env:LOCALAPPDATA 'Better Passwords Personal'
+
+$tag = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=30" |
+  Where-Object { $_.tag_name -like 'personal-v*' } | Select-Object -First 1).tag_name
+if (-not $tag) { throw "No personal release found on $Repo." }
+
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+  $zip = Join-Path $tmp 'chrome.zip'
+  Invoke-WebRequest -UseBasicParsing -OutFile $zip "https://github.com/$Repo/releases/download/$tag/better-passwords-personal-chrome.zip"
+  $new = Join-Path $tmp 'chrome'
+  Expand-Archive -Path $zip -DestinationPath $new
+  if (-not (Test-Path (Join-Path $new 'manifest.json'))) { throw "The release's ZIP has no manifest.json." }
+  # swap the folder in place: Chrome keeps the same "Load unpacked" path across updates
+  $current = Join-Path $Dir 'chrome'
+  if (Test-Path $current) { Remove-Item -Recurse -Force $current }
+  Move-Item $new $current
+  Set-Content -Path (Join-Path $Dir 'installed-tag') -Value $tag
+} finally {
+  Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
+
+if (-not $NoSetup) {
+  $setup = Join-Path $Dir 'setup-windows.ps1'
+  Invoke-WebRequest -UseBasicParsing -OutFile $setup "https://raw.githubusercontent.com/$Repo/$tag/scripts/setup-windows.ps1"
+  & powershell -ExecutionPolicy Bypass -File $setup
+}
+
+Write-Host "Installed $tag in: $Dir\chrome"
+Write-Host 'First time only: open chrome://extensions, turn on Developer mode, choose Load unpacked and pick that folder.'
+Write-Host 'After an update: click the reload arrow on Better Passwords in chrome://extensions.'
