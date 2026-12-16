@@ -26,6 +26,7 @@ import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
+import { copyCodeAfterFill } from "@/src/background/code-after-fill.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
 import { ContextMenu, MENU_ITEMS } from "@/src/background/context-menu.ts";
 import { FillShortcut } from "@/src/background/fill-shortcut.ts";
@@ -1497,7 +1498,13 @@ export default defineBackground(() => {
     const { url: now, credential } = await credentialFor(tabId, ref);
     const filled = await fill(now.origin, username, credential.password);
     // signed in: no reset to save for, but maybe a verification code to fill next
-    if (filled === "filled") memory.signedInWith(tabId, now.hostname, username);
+    if (filled === "filled") {
+      memory.signedInWith(tabId, now.hostname, username);
+      void copyCodeAfterFill(
+        { enabled: async () => (await getSettings()).copyCodeAfterFill, code: tabCode, copy: copyAndClearLater },
+        tabId,
+      );
+    }
     return filled;
   }
 
@@ -1541,6 +1548,17 @@ export default defineBackground(() => {
     const url = await tabUrl(tabId).catch(() => undefined);
     return url !== undefined && !neverOffersOn((await getSettings()).neverOfferOn, url.hostname);
   };
+  /** The tab's first verification code (the login just signed in with comes first). */
+  async function tabCode(tabId: number): Promise<string | undefined> {
+    const [first] = (await offers.oneTimeCodes(tabId)).codes;
+    return first && (await offers.oneTimeCodeDigits(tabId, first.id)).code;
+  }
+  /** A copy the background makes: cleared a while later like the popup's. */
+  async function copyAndClearLater(text: string): Promise<boolean> {
+    if (!(await copyFromBackground(text))) return false;
+    clearClipboardLater();
+    return true;
+  }
   const contextMenu = new ContextMenu({
     menus: browser.contextMenus as never,
     title: (item) =>
@@ -1555,16 +1573,9 @@ export default defineBackground(() => {
     fill: (tabId) => shortcut.run(tabId),
     login: (tabId) => shortcut.current(tabId),
     credential: async (tabId, ref) => (await credentialFor(tabId, ref)).credential,
-    code: async (tabId) => {
-      const [first] = (await offers.oneTimeCodes(tabId)).codes;
-      return first && (await offers.oneTimeCodeDigits(tabId, first.id)).code;
-    },
+    code: tabCode,
     hasCode: async (tabId) => accounts.anyUnlocked && (await offers.oneTimeCodes(tabId)).codes.length > 0,
-    copy: async (text) => {
-      if (!(await copyFromBackground(text))) return false;
-      clearClipboardLater();
-      return true;
-    },
+    copy: copyAndClearLater,
     contexts: import.meta.env.FIREFOX ? ["editable", "password"] : ["editable"],
   });
   const syncContextMenu = (on: boolean) => contextMenu.sync(on).catch(() => {});

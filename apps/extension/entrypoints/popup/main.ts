@@ -1458,6 +1458,8 @@ function toggleFor<K extends string>(
 async function footer(status: Status, tabId?: number, hostname?: string) {
   const settings: Settings = await send({ type: "get-settings" });
   const option = toggleFor<Toggle>(settings, async (key, on) => {
+    // first, while handling the click: Firefox asks for the permission to clear a copy only then
+    if (key === "copyCodeAfterFill" && on && !(await askToClearClipboard())) return false;
     if (key === "hideMyEmail" && on && !(await requestHideMyEmailConsent())) return false;
     await send({ type: "set-settings", settings: { [key]: on } });
     if (key === "hideMyEmail") void offerICloud(on);
@@ -1532,6 +1534,7 @@ async function footer(status: Status, tabId?: number, hostname?: string) {
       : []),
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
     option("contextMenu", t("popup_context_menu"), t("popup_context_menu_detail")),
+    option("copyCodeAfterFill", t("popup_copy_code_after_fill"), t("popup_copy_code_after_fill_detail")),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),
     iCloud,
     neverOfferSites(settings.neverOfferOn, hostname),

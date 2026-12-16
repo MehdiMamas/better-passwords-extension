@@ -394,6 +394,8 @@ export interface Settings {
   neverOfferOn: string[];
   /** The right-click menu on fields: fill the page's login, copy its username, password or code. */
   contextMenu: boolean;
+  /** After a login is filled, copy its verification code too (cleared like any copy). */
+  copyCodeAfterFill: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -415,6 +417,7 @@ export const DEFAULT_SETTINGS: Settings = {
   saveNewPasskeysTo: "",
   neverOfferOn: [],
   contextMenu: true,
+  copyCodeAfterFill: false,
 };
 
 /** Settings keys kept per account now, which older versions kept in Settings (see AccountsStore.legacy). */

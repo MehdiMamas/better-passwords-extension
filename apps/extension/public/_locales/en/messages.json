@@ -2133,5 +2133,13 @@
   "popup_context_menu_detail": {
     "message": "Fill the login or copy its username, password or code from a field's menu",
     "description": "Explains that setting."
+  },
+  "popup_copy_code_after_fill": {
+    "message": "Copy the verification code after filling",
+    "description": "A setting."
+  },
+  "popup_copy_code_after_fill_detail": {
+    "message": "When the login has a code, it's copied too, then cleared from the clipboard",
+    "description": "Explains that setting."
   }
 }
