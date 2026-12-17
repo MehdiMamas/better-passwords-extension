@@ -57,7 +57,7 @@ function bridge(over: Partial<ConstructorParameters<typeof AgentBridge>[0]> = {}
     pageAccount: async () => undefined,
     accounts: accounts as unknown as Pick<
       Accounts,
-      "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode"
+      "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode" | "passkeys"
     >,
     fill: async () => false,
     save: async () => "no_account",
@@ -124,6 +124,34 @@ describe("agent bridge", () => {
     });
     await settle();
     expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("arms a passkey and notifies on its use without the username or credential", async () => {
+    const agents = bridge({
+      tabUrl: async () => "https://example.com/login",
+      accounts: {
+        anyUnlocked: true,
+        passkeys: async () => [{ ref: "r", username: "alice-synthetic", credentialId: "cred-SECRET" }],
+      } as unknown as Accounts,
+    });
+    await agents.start();
+    const { id, token } = await agents.addClient("Claude Code");
+    await agents.setOrigins(id, ["https://example.com"]);
+    await agents.setPermissions(id, { passkeys: true });
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.ports).toHaveLength(1));
+    const port = b.ports[0] as (typeof b.ports)[number];
+    for (const l of port.onMessage) {
+      l({ hid: 1, request: { token, op: "passkey", tabId: 1, origin: "https://example.com" } });
+    }
+    await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === 1)).toBe(true));
+    expect(b.posted.find((m) => (m as { hid?: number }).hid === 1)).toMatchObject({ reply: { ok: true, armed: true } });
+    expect(notify).not.toHaveBeenCalled();
+    expect(await agents.claimPasskey(1, "https://example.com", 1)).toBe(true);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(notify).toHaveBeenCalledWith("Agent used a passkey", "Claude Code on https://example.com");
+    expect(JSON.stringify(notify.mock.calls)).not.toMatch(/alice-synthetic|cred-SECRET/);
+    expect((await agents.view()).clients[0]).toMatchObject({ passkeys: true });
   });
 
   it("keeps only a new client's token hash, and never shows either again", async () => {

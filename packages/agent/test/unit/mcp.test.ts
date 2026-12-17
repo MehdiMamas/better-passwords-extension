@@ -5,7 +5,7 @@ import type { Call } from "../../src/client.ts";
 import { mcpServer } from "../../src/mcp.ts";
 
 describe("mcp", () => {
-  it("offers the four tools, says no password is returned, and signs in with the shared logic", async () => {
+  it("offers the five tools, says no password is returned, and signs in with the shared logic", async () => {
     const calls: Record<string, unknown>[] = [];
     const call: Call = async (r) => {
       calls.push(r);
@@ -19,7 +19,7 @@ describe("mcp", () => {
     await client.connect(b);
 
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["bp_logins", "bp_sign_in", "bp_status", "bp_tabs"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["bp_logins", "bp_passkey", "bp_sign_in", "bp_status", "bp_tabs"]);
     for (const t of tools) expect(t.description).toMatch(/never returned/);
 
     const r = await client.callTool({
@@ -32,5 +32,10 @@ describe("mcp", () => {
       filled: true,
     });
     expect(calls.at(-1)).toEqual({ op: "sign_in", origin: "https://github.com", tabId: 3, choice: "c" });
+
+    await client.callTool({ name: "bp_passkey", arguments: { origin: "https://github.com" } });
+    expect(calls.at(-1)).toEqual({ op: "passkey", origin: "https://github.com", tabId: 3 });
+    const passkey = tools.find((t) => t.name === "bp_passkey");
+    expect(passkey?.description).toMatch(/click the site's own passkey/);
   });
 });

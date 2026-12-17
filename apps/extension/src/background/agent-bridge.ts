@@ -29,6 +29,7 @@ export interface AgentView {
     origins: string[];
     save: boolean;
     codes: boolean;
+    passkeys: boolean;
     allSites: boolean;
   }[];
   activity: AgentEvent[];
@@ -40,7 +41,12 @@ type BridgeDeps = Omit<AgentDeps, "settings" | "profile" | "audit" | "hash" | "n
   notify(title: string, message: string): void;
 };
 /** Outcomes that fill or write something: each one shows a notification, always. */
-const NOTIFIED: Record<string, string> = { sign_in: "signed in", save: "saved a login", code: "entered a code" };
+const NOTIFIED: Record<string, string> = {
+  sign_in: "signed in",
+  save: "saved a login",
+  code: "entered a code",
+  passkey: "used a passkey",
+};
 
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -94,6 +100,11 @@ export class AgentBridge {
     });
   }
 
+  /** See AgentSignIn.claimPasskey. */
+  claimPasskey(tabId: number, origin: string, matches: number): Promise<boolean> {
+    return this.#agent.claimPasskey(tabId, origin, matches);
+  }
+
   /** At start, and whenever the switch changes: opens or closes the port to match. */
   async start(): Promise<void> {
     browser.storage.onChanged.addListener((changes, area) => {
@@ -107,12 +118,13 @@ export class AgentBridge {
     return {
       enabled: settings.enabled,
       profile: await this.#ensureProfile(),
-      clients: settings.clients.map(({ id, name, origins, save, codes, allSites }) => ({
+      clients: settings.clients.map(({ id, name, origins, save, codes, passkeys, allSites }) => ({
         id,
         name,
         origins,
         save: save === true,
         codes: codes === true,
+        passkeys: passkeys === true,
         allSites: allSites === true,
       })),
       activity: [...(await this.#loadActivity())].reverse(),
@@ -159,10 +171,10 @@ export class AgentBridge {
   /** What a client may do beyond signing in: add new logins, have codes entered. */
   async setPermissions(
     id: string,
-    permissions: Partial<Record<"save" | "codes" | "allSites", boolean | undefined>>,
+    permissions: Partial<Record<"save" | "codes" | "passkeys" | "allSites", boolean | undefined>>,
   ): Promise<void> {
     const changes = Object.fromEntries(
-      (["save", "codes", "allSites"] as const).flatMap((key) =>
+      (["save", "codes", "passkeys", "allSites"] as const).flatMap((key) =>
         permissions[key] === undefined ? [] : [[key, permissions[key] === true]],
       ),
     );

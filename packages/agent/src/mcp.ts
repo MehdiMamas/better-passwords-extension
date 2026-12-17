@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import type { Call, Reply } from "./client.ts";
-import { logins, signIn, withProfile } from "./signin.ts";
+import { logins, passkey, signIn, withProfile } from "./signin.ts";
 
 const NOTE =
   " Passwords and verification codes are never returned; usernames are. Only sites the user allowed for this client work.";
@@ -45,6 +45,14 @@ export function mcpServer(call: Call): McpServer {
       inputSchema: { ...target, username: z.string().optional().describe("Which account, when there are several") },
     },
     async (a) => text(await signIn(call, a)),
+  );
+  server.registerTool(
+    "bp_passkey",
+    {
+      description: `Lets the site's next passkey sign-in in a tab use the user's Bitwarden passkey with no prompt. This does not sign in by itself: after it returns ok, click the site's own passkey or security-key button within 2 minutes. It works once, on that tab and site only. The user sees a notification for each use. If the site has several passkeys, the normal prompt shows (choose_login).${NOTE}`,
+      inputSchema: target,
+    },
+    async (a) => text(await passkey(call, a)),
   );
   return server;
 }

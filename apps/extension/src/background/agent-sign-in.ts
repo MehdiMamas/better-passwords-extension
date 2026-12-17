@@ -19,6 +19,8 @@ export interface AgentClient {
   save?: boolean;
   /** May have a verification code entered on its origins (never sees the digits). Off unless turned on. */
   codes?: boolean;
+  /** May use a Bitwarden passkey on its origins, with no one at the prompt (personal build). Off unless turned on. */
+  passkeys?: boolean;
   /** May list, sign in, save and code on any origin the extension would fill for a person, not just `origins`. Off unless turned on. */
   allSites?: boolean;
 }
@@ -57,6 +59,7 @@ export type AgentError =
   | "no_code"
   | "several_codes"
   | "stale_choice"
+  | "choose_login"
   | "declined"
   | "fill_failed"
   | "failed";
@@ -68,6 +71,7 @@ export type AgentReply =
   | { ok: true; op: "sign_in"; origin: string; filled: true }
   | { ok: true; op: "save"; origin: string; saved: true }
   | { ok: true; op: "code"; origin: string; filled: true }
+  | { ok: true; op: "passkey"; origin: string; armed: true }
   | { ok: false; error: "several_codes"; usernames: string[] }
   | { ok: false; error: AgentError };
 
@@ -93,7 +97,7 @@ export interface AgentDeps {
    * a password-only step that would refuse another account's password.
    */
   pageAccount(tabId: number, origin: string): Promise<string | undefined>;
-  accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode">;
+  accounts: Pick<Accounts, "logins" | "credential" | "anyUnlocked" | "oneTimeCodes" | "oneTimeCode" | "passkeys">;
   /**
    * Fills the tab's sign-in form on `origin`: the top frame and its own-origin frames, each checking
    * its own origin before writing (the popup's fill path, see docs/agent-sign-in.md).
@@ -123,6 +127,14 @@ interface Choice {
   expires: number;
 }
 
+/** A tab and origin an agent may use a passkey on, once, until `expires` (see `passkey`). */
+interface Arm {
+  client: string;
+  tokenHash: string;
+  origin: string;
+  expires: number;
+}
+
 const fail = (error: AgentError): AgentReply => ({ ok: false, error });
 /** A provider's refusal as the client sees it: locked, gone, or (anything else) not given. */
 const errorOf = (error: unknown): AgentError => {
@@ -138,6 +150,7 @@ export class AgentSignIn {
   // go stale, which is safe; the limit resets). Persist to storage.session if that proves abusable.
   readonly #choices = new Map<string, Choice>();
   readonly #hits = new Map<string, number[]>();
+  readonly #arms = new Map<number, Arm>();
 
   constructor(private readonly deps: AgentDeps) {}
 
@@ -163,10 +176,19 @@ export class AgentSignIn {
     // only an authenticated client's words reach the activity list, and only known op names
     const op = r.op;
     event.client = known.id;
-    if (op !== "status" && op !== "tabs" && op !== "logins" && op !== "sign_in" && op !== "save" && op !== "code") {
+    if (
+      op !== "status" &&
+      op !== "tabs" &&
+      op !== "logins" &&
+      op !== "sign_in" &&
+      op !== "save" &&
+      op !== "code" &&
+      op !== "passkey"
+    ) {
       return fail("bad_request");
     }
-    event.op = op;
+    // arming is not a use: only the passkey answered later is recorded (and notified) as "passkey"
+    event.op = op === "passkey" ? "passkey_arm" : op;
 
     if (op === "status") return { ok: true, op: "status", locked: !this.deps.accounts.anyUnlocked };
     if (op === "tabs") {
@@ -189,6 +211,7 @@ export class AgentSignIn {
 
     if (op === "save") return this.#save(r, known, tabId, origin, page);
     if (op === "code") return this.#code(r, known, tabId, origin, page);
+    if (op === "passkey") return this.#passkey(known, tabId, origin, page);
 
     if (op === "logins") {
       let logins: Awaited<ReturnType<Accounts["logins"]>>;
@@ -296,6 +319,59 @@ export class AgentSignIn {
     return filled ? ({ ok: true, op: "code", origin, filled: true } as const) : fail("fill_failed");
   }
 
+  /**
+   * Lets the site's next passkey sign-in in this tab be answered without a prompt: once, within
+   * AGENT_CHOICE_MS, on this origin. The agent then clicks the site's own passkey button.
+   */
+  async #passkey(known: AgentClient, tabId: number, origin: string, page: URL): Promise<AgentReply> {
+    if (!known.passkeys) return fail("not_permitted");
+    if (!this.deps.accounts.anyUnlocked) return fail("locked");
+    // a site may name its own host or a parent of it as the passkey's rpId
+    const labels = page.hostname.split(".");
+    let saved = false;
+    for (let i = 0; i < labels.length - 1 && !saved; i++) {
+      saved = (await this.deps.accounts.passkeys(labels.slice(i).join("."))).length > 0;
+    }
+    if (!saved) return fail("no_login");
+    this.#arms.set(tabId, {
+      client: known.id,
+      tokenHash: known.tokenHash,
+      origin,
+      expires: this.deps.now() + AGENT_CHOICE_MS,
+    });
+    return { ok: true, op: "passkey", origin, armed: true };
+  }
+
+  /**
+   * A passkey sign-in reached `tabId` on `origin`, with `matches` Bitwarden passkeys for it: true
+   * when an armed agent may have it answered without a prompt (exactly one, arm used up). Several
+   * go to the normal prompt. Nothing armed or expired: false, and nothing recorded.
+   */
+  async claimPasskey(tabId: number, origin: string, matches: number): Promise<boolean> {
+    const arm = this.#arms.get(tabId);
+    if (!arm) return false;
+    this.#arms.delete(tabId);
+    if (arm.expires <= this.deps.now() || arm.origin !== origin) return false;
+    const refuse = (outcome: AgentEvent["outcome"]) => {
+      try {
+        this.deps.audit({ at: this.deps.now(), client: arm.client, op: "passkey", origin, outcome });
+      } catch {}
+      return false;
+    };
+    // the user may have turned this off or revoked the client since it was armed
+    const settings = await this.deps.settings().catch(() => undefined);
+    const known = settings?.clients.find((c) => c.id === arm.client);
+    if (!settings?.enabled || !known || known.tokenHash !== arm.tokenHash) return refuse("unauthorized");
+    if (!allows(known, origin)) return refuse("site_not_allowed");
+    if (!known.passkeys) return refuse("not_permitted");
+    if (matches !== 1) return refuse("choose_login");
+    if (!this.#take(known.id)) return refuse("rate_limited");
+    try {
+      this.deps.audit({ at: this.deps.now(), client: arm.client, op: "passkey", origin, outcome: "ok" });
+    } catch {}
+    return true;
+  }
+
   /** The client, if agent sign-in is on, it's authorized with this token, and the request is for this profile. */
   async #authorized(r: Record<string, unknown>): Promise<AgentClient | AgentError> {
     const settings = await this.deps.settings();
@@ -315,6 +391,7 @@ export class AgentSignIn {
   /** Forgets every listed login: on lock, on revoking a client, on turning agent sign-in off. */
   forget(): void {
     this.#choices.clear();
+    this.#arms.clear();
   }
 
   async #pageAt(tabId: number, origin: string): Promise<URL | "no_tab" | "tab_changed"> {

@@ -222,6 +222,7 @@ export type Request =
       id: string;
       save?: boolean;
       codes?: boolean;
+      passkeys?: boolean;
       allSites?: boolean;
     }
   | { type: "agent-clear-activity" }

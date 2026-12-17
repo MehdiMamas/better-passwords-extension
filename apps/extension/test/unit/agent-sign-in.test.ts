@@ -15,7 +15,7 @@ import {
   type AgentSettings,
   AgentSignIn,
 } from "../../src/background/agent-sign-in.ts";
-import { MemoryAccount } from "../support/memory-account.ts";
+import { MemoryAccount, type MemoryPasskey } from "../support/memory-account.ts";
 
 const DEFAULTS: AccountSettings = { lockOnScreenLock: false, touchId: true, lockAfterMinutes: 0, passkeys: true };
 const ORIGIN = "https://example.com";
@@ -41,6 +41,8 @@ interface Options {
   unlocked?: boolean;
   /** What the provider does when the password is read (Touch ID refused, say). */
   credential?: () => Promise<Credential>;
+  /** Bitwarden passkeys the vault keeps. */
+  passkeys?: MemoryPasskey[];
 }
 
 async function setup(options: Options = {}) {
@@ -61,6 +63,7 @@ async function setup(options: Options = {}) {
     { id: "c1", hostname: "example.com", username: "alice", digits: "123456" },
     { id: "c2", hostname: "example.com", username: "ops", digits: "654321" },
   ]);
+  if (options.passkeys) vault.keepPasskeys(options.passkeys);
   if (options.unlocked !== false) await vault.unlock.unlock("secret");
   if (options.credential) accounts.credential = options.credential;
 
@@ -719,5 +722,107 @@ describe("Agent sign-in", () => {
       });
       expect(t.fills).toEqual([]);
     });
+  });
+});
+
+describe("Agent passkeys", () => {
+  const key = (id: string, rpId = "example.com"): MemoryPasskey => ({
+    id,
+    rpId,
+    credentialId: `cred-${id}`,
+    username: `user-${id}`,
+    userHandle: "dXNlcg",
+    privateKey: new Uint8Array(1),
+  });
+  const allowed = (over: Partial<AgentSettings["clients"][number]> = {}): AgentSettings => ({
+    enabled: true,
+    clients: [
+      { id: "claude-code", name: "Claude Code", tokenHash: sha(TOKEN), origins: [ORIGIN], passkeys: true, ...over },
+    ],
+  });
+  const arm = (t: Awaited<ReturnType<typeof setup>>, tabId = 1, origin = ORIGIN) =>
+    t.ask({ op: "passkey", tabId, origin });
+  const armed = { ok: true, op: "passkey", origin: ORIGIN, armed: true };
+
+  it("arms an allowed tab, answers its next passkey sign-in once, and records it without a username", async () => {
+    const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+    expect(await arm(t)).toEqual(armed);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+    expect(t.events.at(-1)).toMatchObject({ client: "claude-code", op: "passkey", origin: ORIGIN, outcome: "ok" });
+    expect(JSON.stringify([t.events, t.replies])).not.toMatch(/user-1|cred-1/);
+    // single use
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
+  });
+
+  it("needs the Passkeys switch, the origin on the list, a passkey for the site and an unlocked vault", async () => {
+    expect(await arm(await setup({ settings: allowed({ passkeys: false }), passkeys: [key("1")] }))).toEqual({
+      ok: false,
+      error: "not_permitted",
+    });
+    const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+    expect(await arm(t, 1, OTHER)).toEqual({ ok: false, error: "site_not_allowed" });
+    expect(await arm(await setup({ settings: allowed(), passkeys: [key("1", "other.example")] }))).toEqual({
+      ok: false,
+      error: "no_login",
+    });
+    expect(await arm(await setup({ settings: allowed(), passkeys: [key("1")], unlocked: false }))).toEqual({
+      ok: false,
+      error: "locked",
+    });
+  });
+
+  it("arms any site for a client with Any site, still only on the tab's own origin", async () => {
+    const t = await setup({ settings: allowed({ allSites: true, origins: [] }), passkeys: [key("1")] });
+    expect(await arm(t)).toEqual(armed);
+    t.tabs.set(2, "https://elsewhere.example/login");
+    expect(await arm(t, 2, "https://elsewhere.example")).toEqual({ ok: false, error: "no_login" });
+    expect(await arm(t, 2, ORIGIN)).toEqual({ ok: false, error: "tab_changed" });
+  });
+
+  it("is used up by expiry, another tab, or a navigation to another origin", async () => {
+    const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+    await arm(t);
+    t.tick(AGENT_CHOICE_MS + 1);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
+    await arm(t);
+    expect(await t.agent.claimPasskey(2, ORIGIN, 1)).toBe(false);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+    await arm(t);
+    expect(await t.agent.claimPasskey(1, OTHER, 1)).toBe(false);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
+    // three arms and the one claim; the refused claims are normal behaviour and leave no event
+    expect(t.events).toHaveLength(4);
+  });
+
+  it("leaves several matching passkeys to the normal prompt and says so", async () => {
+    const t = await setup({ settings: allowed(), passkeys: [key("1"), key("2")] });
+    await arm(t);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 2)).toBe(false);
+    expect(t.events.at(-1)).toMatchObject({ op: "passkey", outcome: "choose_login" });
+  });
+
+  it("stops at once when the client is revoked, the switch is turned off or the site is dropped after arming", async () => {
+    for (const change of [
+      (s: AgentSettings) => (s.clients = []),
+      (s: AgentSettings) => (s.enabled = false),
+      (s: AgentSettings) => (s.clients[0] = { ...(s.clients[0] as AgentSettings["clients"][0]), origins: [] }),
+      (s: AgentSettings) => (s.clients[0] = { ...(s.clients[0] as AgentSettings["clients"][0]), passkeys: false }),
+    ]) {
+      const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+      await arm(t);
+      change(t.settings);
+      expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
+    }
+  });
+
+  it("counts passkey uses with the sign-in allowance", async () => {
+    const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+    for (let i = 0; i < AGENT_RATE_MAX; i++) {
+      await arm(t);
+      expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+    }
+    await arm(t);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
+    expect(t.events.at(-1)).toMatchObject({ op: "passkey", outcome: "rate_limited" });
   });
 });

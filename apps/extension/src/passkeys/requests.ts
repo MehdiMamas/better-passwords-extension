@@ -69,6 +69,8 @@ export interface PasskeyRequestsDeps {
   verifyUser(account: Account): Promise<boolean>;
   /** Whether the user said never to save passkeys on this site. */
   neverSave(hostname: string): Promise<boolean>;
+  /** Personal build: an agent the user set up for it may have one passkey answered with no prompt (docs/passkeys.md). */
+  agent?: { claimPasskey(tabId: number, origin: string, matches: number): Promise<boolean> };
   /** Whether a locked account can be unlocked here. */
   unlockable(account: Account): boolean;
   /** An account's name as the user knows it (its email too when two share a label). */
@@ -168,6 +170,16 @@ export class PasskeyRequests {
     }
     const offered = await this.#choices(signIn);
     if (offered.passkeys.length === 0 && offered.unlock.length === 0) return { kind: "handoff" };
+
+    // an agent armed for this tab and site: its one passkey, no card (a site wanting the user verified keeps the card)
+    const [only] = offered.passkeys;
+    if (
+      only &&
+      options.userVerification !== "required" &&
+      (await this.deps.agent?.claimPasskey(caller.tabId, from.origin, offered.passkeys.length))
+    ) {
+      return { kind: "credential", credential: await this.#signIn(only.ref, signIn) };
+    }
 
     const k = key(caller.tabId, caller.frameId, message.id);
     let card: CardHandle | undefined;

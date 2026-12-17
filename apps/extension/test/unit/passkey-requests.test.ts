@@ -70,6 +70,7 @@ async function setUp(
     savePrompt?: (signal: AbortSignal) => SavePrompt;
     verifyUser?: (account: Account) => Promise<boolean>;
     neverSave?: boolean;
+    claimPasskey?: (tabId: number, origin: string, matches: number) => Promise<boolean>;
   } = {},
 ) {
   const account = new MemoryAccount("bw", "Bitwarden", []).keepPasskeys(options.passkeys ?? []);
@@ -96,6 +97,7 @@ async function setUp(
           ? { status: "saved", username: "", confirmed: true }
           : { status: "not-saved" }),
     cards,
+    ...(options.claimPasskey ? { agent: { claimPasskey: options.claimPasskey } } : {}),
     reply: (_tabId, _frameId, id, reply) => replies.push({ id, reply }),
     verifyUser,
     neverSave: async () => options.neverSave === true,
@@ -190,6 +192,46 @@ describe("PasskeyRequests, signing in", () => {
       requireUserVerification: false,
     });
     expect(verified.verified).toBe(true);
+  });
+
+  it("answers a sign-in with its one passkey and no card when an armed agent claims it", async () => {
+    const { memory, publicKey } = await passkey();
+    const claimPasskey = vi.fn(async () => true);
+    const { requests, shown, verifyUser } = await setUp({ passkeys: [memory], claimPasskey });
+    const answer = await requests.request(TOP, get());
+    expect(claimPasskey).toHaveBeenCalledWith(1, ORIGIN, 1);
+    expect(shown).toEqual([]);
+    expect(verifyUser).not.toHaveBeenCalled();
+    if (answer.kind !== "credential") throw new Error(`no credential: ${JSON.stringify(answer)}`);
+    const verified = await verifyAuthenticationResponse({
+      response: answer.credential as never,
+      expectedChallenge: CHALLENGE,
+      expectedOrigin: ORIGIN,
+      expectedRPID: "example.com",
+      credential: { id: ID, publicKey: new Uint8Array(publicKey), counter: 0 },
+      requireUserVerification: false,
+    });
+    expect(verified.verified).toBe(true);
+  });
+
+  it("shows the card when no agent claims it, with several passkeys, for a verified user, or for a conditional request", async () => {
+    const { memory } = await passkey();
+    const { memory: second } = await passkey({ id: "k2", credentialId: "AAAA", username: "bob" });
+    const none = await setUp({ passkeys: [memory], claimPasskey: async () => false });
+    expect(await none.requests.request(TOP, get())).toEqual({ kind: "pending" });
+    expect(none.shown).toHaveLength(1);
+
+    const claimPasskey = vi.fn(async () => true);
+    const verified = await setUp({ passkeys: [memory], claimPasskey });
+    expect(await verified.requests.request(TOP, get({ userVerification: "required" }))).toEqual({ kind: "pending" });
+    expect(await verified.requests.request(TOP, get({}, true))).toEqual({ kind: "pending" });
+    expect(claimPasskey).not.toHaveBeenCalled();
+    expect(verified.shown).toHaveLength(1);
+
+    // several passkeys: the claim hears how many, and the card shows when it says no
+    const many = await setUp({ passkeys: [memory, second], claimPasskey: async (_t, _o, n) => n === 1 });
+    expect(await many.requests.request(TOP, get())).toEqual({ kind: "pending" });
+    expect(many.shown).toHaveLength(1);
   });
 
   it("answers Use Another Passkey with a hand-off, and the card's close with the browser's refusal", async () => {

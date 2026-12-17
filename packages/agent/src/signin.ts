@@ -33,6 +33,13 @@ export async function logins(call: Call, t: Target): Promise<Reply> {
   return call(withProfile({ op: "logins", origin: t.origin, tabId }, t.profile));
 }
 
+/** Arms the tab for one passkey sign-in: the caller then clicks the site's own passkey button. */
+export async function passkey(call: Call, t: Target): Promise<Reply> {
+  const tabId = await resolveTab(call, t);
+  if (typeof tabId !== "number") return tabId;
+  return call(withProfile({ op: "passkey", origin: t.origin, tabId }, t.profile));
+}
+
 export async function signIn(
   call: Call,
   t: Target & { username?: string | undefined; choice?: string | undefined },

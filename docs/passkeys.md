@@ -128,6 +128,10 @@ Nothing outside the adapter names a provider, as for cards:
 - Nothing new is kept while locked: no list of sites with passkeys.
 - threat-model.md gets the page-script surface.
 
+## An agent using a passkey (personal build)
+
+A client the owner gave the **Passkeys** switch can arm a tab with the agent op `passkey` (MCP `bp_passkey`; [agent-sign-in.md](agent-sign-in.md)), then click the site's passkey button. A modal `get` on that tab, whose top origin still equals the armed one, is answered with the single matching Bitwarden passkey with no card (`PasskeyRequests` asks `AgentSignIn.claimPasskey`), and a notification shows. Several matches, `userVerification: "required"` and conditional requests keep the card; an expired, used or other-tab arm changes nothing. The arm lasts 2 minutes and one use. No user is present: an agent that can script the page can trigger the same request, and the notification is after the fact.
+
 ## Known limits
 
 - Passkeys in iframes from another site (embedded sign-ins) are handed off. They need the frame's permissions policy, which Bitwarden spent a lot of code on. Revisit when it's asked for.

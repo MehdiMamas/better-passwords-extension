@@ -58,7 +58,7 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
       "On: this program may sign in anywhere you have a login, so the list above is ignored. Each fill still shows a notification.",
   });
   warning.hidden = !client.allSites;
-  const permission = (key: "save" | "codes" | "allSites", label: string) => {
+  const permission = (key: "save" | "codes" | "passkeys" | "allSites", label: string) => {
     const box = h("input", { type: "checkbox", checked: client[key] });
     box.addEventListener("change", () => {
       void send({ type: "agent-set-permissions", id: client.id, [key]: box.checked });
@@ -106,6 +106,10 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
     sitesBlock,
     permission("save", "May add a new login after signing up there (never changes a saved one)"),
     permission("codes", "May have a verification code entered there (never sees the digits)"),
+    permission(
+      "passkeys",
+      "May use a Bitwarden passkey there with no one at the prompt (the site's own button; each use shows a notification)",
+    ),
     h("div", { class: "row" }, save, remove, status),
   );
 }

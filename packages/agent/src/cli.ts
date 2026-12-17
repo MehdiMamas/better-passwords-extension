@@ -2,7 +2,7 @@
 
 import { parseArgs } from "node:util";
 import { type Call, clearToken, type Reply, writeToken } from "./client.ts";
-import { logins, signIn, withProfile } from "./signin.ts";
+import { logins, passkey, signIn, withProfile } from "./signin.ts";
 
 export interface CliDeps {
   call: Call;
@@ -15,6 +15,7 @@ const USAGE = `usage: bp-agent <command>
   status | tabs [--profile P]
   logins   --origin O [--tab ID] [--profile P]
   sign-in  --origin O [--username U] [--choice C] [--tab ID] [--profile P]
+  passkey  --origin O [--tab ID] [--profile P]   (then click the site's passkey button within 2 minutes)
   token set (reads the token from stdin) | token clear
   mcp | install | uninstall [--dry-run] | host`;
 
@@ -65,6 +66,8 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       return print(await deps.call(withProfile({ op: command }, profile)));
     case "logins":
       return needOrigin((o) => logins(deps.call, { origin: o, profile, tabId }));
+    case "passkey":
+      return needOrigin((o) => passkey(deps.call, { origin: o, profile, tabId }));
     case "sign-in":
       return needOrigin((o) =>
         signIn(deps.call, { origin: o, profile, tabId, username: values.username, choice: values.choice }),

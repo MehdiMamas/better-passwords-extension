@@ -690,6 +690,8 @@ export default defineBackground(() => {
     saving,
     savePrompt: (tabId, signal) => saveCards.prompt(tabId, signal),
     cards: passkeyCards,
+    // the agent bridge is made further down; it's only asked when a request arrives
+    agent: { claimPasskey: (tabId, origin, matches) => agents.claimPasskey(tabId, origin, matches) },
     reply: (tabId, frameId, id, reply) =>
       void browser.tabs
         .sendMessage(tabId, { type: "passkey-reply", id, reply } satisfies ContentMessage, { frameId })
@@ -1293,6 +1295,7 @@ export default defineBackground(() => {
         return agents.setPermissions(String(request.id), {
           save: request.save,
           codes: request.codes,
+          passkeys: request.passkeys,
           allSites: request.allSites,
         });
       case "agent-set-profile-name":

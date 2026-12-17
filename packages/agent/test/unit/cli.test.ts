@@ -31,6 +31,14 @@ async function run(args: string[], answers: Parameters<typeof fake>[0] = {}, std
 const gh = "https://github.com";
 const tab = (tabId: number, origin = gh) => ({ tabId, origin });
 
+describe("cli: passkey arms the only tab on the origin", () => {
+  it("asks the extension to arm that tab", async () => {
+    const r = await run(["passkey", "--origin", gh], { tabs: [tab(4)] });
+    expect(r.calls.at(-1)).toEqual({ op: "passkey", origin: gh, tabId: 4 });
+    expect((await run(["passkey"])).code).toBe(1);
+  });
+});
+
 describe("cli: sign-in finds the tab and the login", () => {
   it("uses the only tab on the origin and the only login", async () => {
     const r = await run(["sign-in", "--origin", gh], {

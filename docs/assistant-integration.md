@@ -6,7 +6,7 @@ It covers the personal build only (see [personal.md](personal.md)). The design a
 
 ## What the assistant gets
 
-Four MCP tools from `bp-agent mcp`. The CLI (`bp-agent status | tabs | logins | sign-in`) does the same with the same JSON.
+Five MCP tools from `bp-agent mcp`. The CLI (`bp-agent status | tabs | logins | sign-in | passkey`) does the same with the same JSON.
 
 | Tool | Input | Success reply | What it does |
 |---|---|---|---|
@@ -14,6 +14,7 @@ Four MCP tools from `bp-agent mcp`. The CLI (`bp-agent status | tabs | logins | 
 | `bp_tabs` | `profile?` | `{ok:true, op:"tabs", tabs:[{tabId, origin}]}` | Open tabs on sites this client may use |
 | `bp_logins` | `origin`, `tabId?`, `profile?` | `{ok:true, op:"logins", origin, logins:[{username, choice}]}` | Usernames saved for that site; `choice` is valid for 2 minutes |
 | `bp_sign_in` | `origin`, `username?`, `tabId?`, `profile?` | `{ok:true, op:"sign_in", origin, filled:true}` | The extension fills username and password into the page |
+| `bp_passkey` | `origin`, `tabId?`, `profile?` | `{ok:true, op:"passkey", origin, armed:true}` | Arms that tab for one Bitwarden passkey sign-in (needs the client's **Passkeys** switch) |
 
 No reply ever contains a password, a verification code, a vault key or a token. `bp_sign_in` fills the fields; it does not press the submit button. The browser worker does that.
 
@@ -28,6 +29,8 @@ No reply ever contains a password, a verification code, a vault key or a token. 
    - Codex (`~/.codex/config.toml`): `[mcp_servers.better-passwords]`, `command` = the bp-agent path, `args = ["mcp"]`, `env = { BP_AGENT_TOKEN_FILE = "<home>/.bp-assistant-token" }`.
 
 Optional per client, off by default: **Any site** (the list is ignored; the assistant may use any login the extension would fill for a person, so it can take the password of any site it can script a page on). Every successful sign-in, save or code shows a system notification (needs the `notifications` permission, Chromium personal build only) with the client's name and the site, never a username, password or code.
+
+**Passkeys** (off by default, personal build): call `bp_passkey`, then click the site's own passkey button within 2 minutes. The extension answers that one sign-in with the site's Bitwarden passkey, with no prompt, and shows a notification "Agent used a passkey". It works once, on that tab and site. If the site has several passkeys (`choose_login` in the activity list) or asks for a verified user, the normal prompt shows instead. Errors: `no_login` (no Bitwarden passkey for the site), `locked`, `not_permitted` (switch off), `site_not_allowed`. Apple passkeys stay with the browser.
 
 Save and verification codes are separate opt-ins per client and are off by default. They are not exposed as MCP tools.
 
