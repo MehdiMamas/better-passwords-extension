@@ -135,6 +135,9 @@ interface Arm {
   expires: number;
 }
 
+/** Tells the activity list how a claimed passkey sign-in ended: no argument for success, else the error. */
+export type PasskeyReport = (error?: unknown) => void;
+
 const fail = (error: AgentError): AgentReply => ({ ok: false, error });
 /** A provider's refusal as the client sees it: locked, gone, or (anything else) not given. */
 const errorOf = (error: unknown): AgentError => {
@@ -345,9 +348,11 @@ export class AgentSignIn {
   /**
    * A passkey sign-in reached `tabId` on `origin`, with `matches` Bitwarden passkeys for it: true
    * when an armed agent may have it answered without a prompt (exactly one, arm used up). Several
-   * go to the normal prompt. Nothing armed or expired: false, and nothing recorded.
+   * go to the normal prompt. Nothing armed or expired: false, and nothing recorded. On true the
+   * caller signs, then calls the returned function: with no argument when it worked (recorded, and
+   * notified, as ok), with the error when it threw (recorded as a failure, no notification).
    */
-  async claimPasskey(tabId: number, origin: string, matches: number): Promise<boolean> {
+  async claimPasskey(tabId: number, origin: string, matches: number): Promise<false | PasskeyReport> {
     const arm = this.#arms.get(tabId);
     if (!arm) return false;
     this.#arms.delete(tabId);
@@ -356,7 +361,7 @@ export class AgentSignIn {
       try {
         this.deps.audit({ at: this.deps.now(), client: arm.client, op: "passkey", origin, outcome });
       } catch {}
-      return false;
+      return false as const;
     };
     // the user may have turned this off or revoked the client since it was armed
     const settings = await this.deps.settings().catch(() => undefined);
@@ -366,10 +371,12 @@ export class AgentSignIn {
     if (!known.passkeys) return refuse("not_permitted");
     if (matches !== 1) return refuse("choose_login");
     if (!this.#take(known.id)) return refuse("rate_limited");
-    try {
-      this.deps.audit({ at: this.deps.now(), client: arm.client, op: "passkey", origin, outcome: "ok" });
-    } catch {}
-    return true;
+    return (error) => {
+      try {
+        const outcome = error === undefined ? "ok" : errorOf(error);
+        this.deps.audit({ at: this.deps.now(), client: arm.client, op: "passkey", origin, outcome });
+      } catch {}
+    };
   }
 
   /** The client, if agent sign-in is on, it's authorized with this token, and the request is for this profile. */

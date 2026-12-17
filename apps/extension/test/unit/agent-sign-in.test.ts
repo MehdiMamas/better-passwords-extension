@@ -747,7 +747,11 @@ describe("Agent passkeys", () => {
   it("arms an allowed tab, answers its next passkey sign-in once, and records it without a username", async () => {
     const t = await setup({ settings: allowed(), passkeys: [key("1")] });
     expect(await arm(t)).toEqual(armed);
-    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+    const report = await t.agent.claimPasskey(1, ORIGIN, 1);
+    expect(report).toBeTypeOf("function");
+    // nothing is recorded as used until the credential came back
+    expect(t.events.some((e) => e.op === "passkey")).toBe(false);
+    if (report) report();
     expect(t.events.at(-1)).toMatchObject({ client: "claude-code", op: "passkey", origin: ORIGIN, outcome: "ok" });
     expect(JSON.stringify([t.events, t.replies])).not.toMatch(/user-1|cred-1/);
     // single use
@@ -786,12 +790,12 @@ describe("Agent passkeys", () => {
     expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
     await arm(t);
     expect(await t.agent.claimPasskey(2, ORIGIN, 1)).toBe(false);
-    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+    expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBeTypeOf("function");
     await arm(t);
     expect(await t.agent.claimPasskey(1, OTHER, 1)).toBe(false);
     expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);
-    // three arms and the one claim; the refused claims are normal behaviour and leave no event
-    expect(t.events).toHaveLength(4);
+    // three arms; the claims here were refused or never reported, which leaves no event
+    expect(t.events).toHaveLength(3);
   });
 
   it("leaves several matching passkeys to the normal prompt and says so", async () => {
@@ -815,11 +819,23 @@ describe("Agent passkeys", () => {
     }
   });
 
+  it("records a failure, not a use, when signing fails after the claim", async () => {
+    const t = await setup({ settings: allowed(), passkeys: [key("1")] });
+    await arm(t);
+    const report = await t.agent.claimPasskey(1, ORIGIN, 1);
+    if (report) report(Object.assign(new Error("gone"), { code: "locked" }));
+    expect(t.events.filter((e) => e.op === "passkey")).toEqual([expect.objectContaining({ outcome: "locked" })]);
+    await arm(t);
+    const other = await t.agent.claimPasskey(1, ORIGIN, 1);
+    if (other) other(new Error("signing failed"));
+    expect(t.events.at(-1)).toMatchObject({ op: "passkey", outcome: "declined" });
+  });
+
   it("counts passkey uses with the sign-in allowance", async () => {
     const t = await setup({ settings: allowed(), passkeys: [key("1")] });
     for (let i = 0; i < AGENT_RATE_MAX; i++) {
       await arm(t);
-      expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(true);
+      expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBeTypeOf("function");
     }
     await arm(t);
     expect(await t.agent.claimPasskey(1, ORIGIN, 1)).toBe(false);

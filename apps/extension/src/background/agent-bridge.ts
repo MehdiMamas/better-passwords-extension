@@ -101,7 +101,7 @@ export class AgentBridge {
   }
 
   /** See AgentSignIn.claimPasskey. */
-  claimPasskey(tabId: number, origin: string, matches: number): Promise<boolean> {
+  claimPasskey(tabId: number, origin: string, matches: number) {
     return this.#agent.claimPasskey(tabId, origin, matches);
   }
 

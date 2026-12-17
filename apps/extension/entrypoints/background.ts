@@ -1526,7 +1526,7 @@ export default defineBackground(() => {
   // fills the way the popup does (the page and its own-origin frames, each checking its own origin),
   // never another site's frame and never "Fill anyway".
   const agents = new AgentBridge({
-    // personal build, Chromium only (the `notifications` permission is left out of Firefox builds)
+    // personal build (the notifications permission is in every build; guarded in case a browser lacks the API)
     notify: (title, message) => {
       void browser.notifications
         ?.create({ type: "basic", iconUrl: browser.runtime.getURL("/icon/128.png"), title, message })

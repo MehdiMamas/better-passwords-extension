@@ -76,7 +76,7 @@ describe("agent bridge", () => {
     notify.mockClear();
   });
 
-  it("stores any site and ask-before-fill per client, off until turned on", async () => {
+  it("stores the any-site switch per client, off until turned on", async () => {
     const agents = bridge();
     const { id } = await agents.addClient("Codex");
     expect((await agents.view()).clients[0]).toMatchObject({ allSites: false });
@@ -147,11 +147,38 @@ describe("agent bridge", () => {
     await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === 1)).toBe(true));
     expect(b.posted.find((m) => (m as { hid?: number }).hid === 1)).toMatchObject({ reply: { ok: true, armed: true } });
     expect(notify).not.toHaveBeenCalled();
-    expect(await agents.claimPasskey(1, "https://example.com", 1)).toBe(true);
+    const report = await agents.claimPasskey(1, "https://example.com", 1);
+    expect(report).toBeTypeOf("function");
+    // claimed but not signed yet: nothing to tell the user
+    await settle();
+    expect(notify).not.toHaveBeenCalled();
+    if (report) report();
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     expect(notify).toHaveBeenCalledWith("Agent used a passkey", "Claude Code on https://example.com");
     expect(JSON.stringify(notify.mock.calls)).not.toMatch(/alice-synthetic|cred-SECRET/);
     expect((await agents.view()).clients[0]).toMatchObject({ passkeys: true });
+  });
+
+  it("shows no passkey notification when signing failed after the claim", async () => {
+    const agents = bridge({
+      tabUrl: async () => "https://example.com/login",
+      accounts: { anyUnlocked: true, passkeys: async () => [{ ref: "r" }] } as unknown as Accounts,
+    });
+    await agents.start();
+    const { id, token } = await agents.addClient("Claude Code");
+    await agents.setOrigins(id, ["https://example.com"]);
+    await agents.setPermissions(id, { passkeys: true });
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.ports).toHaveLength(1));
+    for (const l of (b.ports[0] as (typeof b.ports)[number]).onMessage) {
+      l({ hid: 1, request: { token, op: "passkey", tabId: 1, origin: "https://example.com" } });
+    }
+    await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === 1)).toBe(true));
+    const report = await agents.claimPasskey(1, "https://example.com", 1);
+    if (report) report(new Error("signing failed"));
+    await settle();
+    expect(notify).not.toHaveBeenCalled();
+    expect((await agents.view()).activity[0]).toMatchObject({ op: "passkey", outcome: "declined" });
   });
 
   it("keeps only a new client's token hash, and never shows either again", async () => {

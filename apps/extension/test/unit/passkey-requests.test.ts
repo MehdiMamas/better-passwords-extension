@@ -70,7 +70,7 @@ async function setUp(
     savePrompt?: (signal: AbortSignal) => SavePrompt;
     verifyUser?: (account: Account) => Promise<boolean>;
     neverSave?: boolean;
-    claimPasskey?: (tabId: number, origin: string, matches: number) => Promise<boolean>;
+    claimPasskey?: (tabId: number, origin: string, matches: number) => Promise<false | ((error?: unknown) => void)>;
   } = {},
 ) {
   const account = new MemoryAccount("bw", "Bitwarden", []).keepPasskeys(options.passkeys ?? []);
@@ -196,9 +196,12 @@ describe("PasskeyRequests, signing in", () => {
 
   it("answers a sign-in with its one passkey and no card when an armed agent claims it", async () => {
     const { memory, publicKey } = await passkey();
-    const claimPasskey = vi.fn(async () => true);
+    const report = vi.fn();
+    const claimPasskey = vi.fn(async () => report);
     const { requests, shown, verifyUser } = await setUp({ passkeys: [memory], claimPasskey });
     const answer = await requests.request(TOP, get());
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith();
     expect(claimPasskey).toHaveBeenCalledWith(1, ORIGIN, 1);
     expect(shown).toEqual([]);
     expect(verifyUser).not.toHaveBeenCalled();
@@ -214,6 +217,16 @@ describe("PasskeyRequests, signing in", () => {
     expect(verified.verified).toBe(true);
   });
 
+  it("tells the agent the sign-in failed, and answers nothing, when signing throws after the claim", async () => {
+    const { memory } = await passkey({ privateKey: new Uint8Array(1) });
+    const report = vi.fn();
+    const { requests, shown } = await setUp({ passkeys: [memory], claimPasskey: async () => report });
+    await expect(requests.request(TOP, get())).rejects.toBeDefined();
+    expect(report).toHaveBeenCalledOnce();
+    expect(report.mock.calls[0]?.[0]).toBeDefined();
+    expect(shown).toEqual([]);
+  });
+
   it("shows the card when no agent claims it, with several passkeys, for a verified user, or for a conditional request", async () => {
     const { memory } = await passkey();
     const { memory: second } = await passkey({ id: "k2", credentialId: "AAAA", username: "bob" });
@@ -221,7 +234,7 @@ describe("PasskeyRequests, signing in", () => {
     expect(await none.requests.request(TOP, get())).toEqual({ kind: "pending" });
     expect(none.shown).toHaveLength(1);
 
-    const claimPasskey = vi.fn(async () => true);
+    const claimPasskey = vi.fn(async () => () => {});
     const verified = await setUp({ passkeys: [memory], claimPasskey });
     expect(await verified.requests.request(TOP, get({ userVerification: "required" }))).toEqual({ kind: "pending" });
     expect(await verified.requests.request(TOP, get({}, true))).toEqual({ kind: "pending" });
@@ -229,7 +242,10 @@ describe("PasskeyRequests, signing in", () => {
     expect(verified.shown).toHaveLength(1);
 
     // several passkeys: the claim hears how many, and the card shows when it says no
-    const many = await setUp({ passkeys: [memory, second], claimPasskey: async (_t, _o, n) => n === 1 });
+    const many = await setUp({
+      passkeys: [memory, second],
+      claimPasskey: async (_t, _o, n) => (n === 1 ? () => {} : false),
+    });
     expect(await many.requests.request(TOP, get())).toEqual({ kind: "pending" });
     expect(many.shown).toHaveLength(1);
   });
