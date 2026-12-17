@@ -19,6 +19,8 @@ export interface AgentClient {
   save?: boolean;
   /** May have a verification code entered on its origins (never sees the digits). Off unless turned on. */
   codes?: boolean;
+  /** May list, sign in, save and code on any origin the extension would fill for a person, not just `origins`. Off unless turned on. */
+  allSites?: boolean;
 }
 
 export interface AgentSettings {
@@ -127,6 +129,8 @@ const errorOf = (error: unknown): AgentError => {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "locked" ? "locked" : code === "not-found" ? "no_login" : "declined";
 };
+/** Whether the client may act on this origin: listed, or any when the user gave it every site. */
+const allows = (client: AgentClient, origin: string) => client.allSites === true || client.origins.includes(origin);
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 512;
 
 export class AgentSignIn {
@@ -169,7 +173,7 @@ export class AgentSignIn {
       // only tabs on this client's own origins: it learns nothing about the others
       const tabs = (await this.deps.tabs()).flatMap(({ id, url }) => {
         const origin = fillableUrl(url)?.origin;
-        return origin && known.origins.includes(origin) ? [{ tabId: id, origin }] : [];
+        return origin && allows(known, origin) ? [{ tabId: id, origin }] : [];
       });
       return { ok: true, op: "tabs", tabs };
     }
@@ -179,7 +183,7 @@ export class AgentSignIn {
     // an authorized client's refused origins are worth showing the user too
     event.origin = origin;
     // the allowlist first, so a client can't probe which origins other tabs are on
-    if (!known.origins.includes(origin)) return fail("site_not_allowed");
+    if (!allows(known, origin)) return fail("site_not_allowed");
     const page = await this.#pageAt(tabId, origin);
     if (page === "no_tab" || page === "tab_changed") return fail(page);
 
@@ -237,7 +241,7 @@ export class AgentSignIn {
     // this off, revoked the client or its origin, or the tab may have moved. Check it all again.
     const still = await this.#authorized(r);
     if (typeof still === "string") return fail(still);
-    if (!still.origins.includes(origin)) return fail("site_not_allowed");
+    if (!allows(still, origin)) return fail("site_not_allowed");
     const now = await this.#pageAt(tabId, origin);
     if (now === "no_tab" || now === "tab_changed") return fail(now);
     const filled = await this.deps.fill(tabId, origin, credential).catch(() => false);
@@ -285,7 +289,7 @@ export class AgentSignIn {
     // as before a sign-in: the switch, the client, its site and the tab, all again
     const still = await this.#authorized(r);
     if (typeof still === "string") return fail(still);
-    if (!still.origins.includes(origin) || !still.codes) return fail("site_not_allowed");
+    if (!allows(still, origin) || !still.codes) return fail("site_not_allowed");
     const now = await this.#pageAt(tabId, origin);
     if (now === "no_tab" || now === "tab_changed") return fail(now);
     const filled = await this.deps.fillCode(tabId, origin, code).catch(() => false);

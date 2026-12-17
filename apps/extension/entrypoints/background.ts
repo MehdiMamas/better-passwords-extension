@@ -1290,7 +1290,11 @@ export default defineBackground(() => {
       case "agent-set-origins":
         return agents.setOrigins(String(request.id), Array.isArray(request.origins) ? request.origins.map(String) : []);
       case "agent-set-permissions":
-        return agents.setPermissions(String(request.id), { save: request.save, codes: request.codes });
+        return agents.setPermissions(String(request.id), {
+          save: request.save,
+          codes: request.codes,
+          allSites: request.allSites,
+        });
       case "agent-set-profile-name":
         return agents.setProfileName(String(request.name));
       case "agent-clear-activity":
@@ -1519,6 +1523,12 @@ export default defineBackground(() => {
   // fills the way the popup does (the page and its own-origin frames, each checking its own origin),
   // never another site's frame and never "Fill anyway".
   const agents = new AgentBridge({
+    // personal build, Chromium only (the `notifications` permission is left out of Firefox builds)
+    notify: (title, message) => {
+      void browser.notifications
+        ?.create({ type: "basic", iconUrl: browser.runtime.getURL("/icon/128.png"), title, message })
+        .catch(() => {});
+    },
     tabUrl: async (tabId) => (await browser.tabs.get(tabId).catch(() => undefined))?.url,
     tabs: async () =>
       (await browser.tabs.query({})).flatMap((tab) =>

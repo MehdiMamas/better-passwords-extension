@@ -48,7 +48,9 @@ const accounts = {
   credential: async () => ({ username: "", password: "" }),
 };
 
-function bridge() {
+const notify = vi.fn<(title: string, message: string) => void>();
+
+function bridge(over: Partial<ConstructorParameters<typeof AgentBridge>[0]> = {}) {
   return new AgentBridge({
     tabUrl: async () => undefined,
     tabs: async () => [],
@@ -60,6 +62,8 @@ function bridge() {
     fill: async () => false,
     save: async () => "no_account",
     fillCode: async () => false,
+    notify,
+    ...over,
   });
 }
 
@@ -69,6 +73,57 @@ describe("agent bridge", () => {
   let b: ReturnType<typeof fakeBrowser>;
   beforeEach(() => {
     b = fakeBrowser();
+    notify.mockClear();
+  });
+
+  it("stores any site and ask-before-fill per client, off until turned on", async () => {
+    const agents = bridge();
+    const { id } = await agents.addClient("Codex");
+    expect((await agents.view()).clients[0]).toMatchObject({ allSites: false });
+    await agents.setPermissions(id, { allSites: true });
+    expect((await agents.view()).clients[0]).toMatchObject({ allSites: true });
+    await agents.setPermissions(id, { allSites: false });
+    expect((await agents.view()).clients[0]).toMatchObject({ allSites: false });
+  });
+
+  it("shows a notification for each agent fill, without a username or password, and none on failure", async () => {
+    const login = { ref: "r1", username: "alice-synthetic", elsewhere: false };
+    const agents = bridge({
+      tabUrl: async () => "https://example.com/login",
+      accounts: {
+        anyUnlocked: true,
+        logins: async () => [login],
+        credential: async () => ({ username: "alice-synthetic", password: "pw-SECRET-synthetic" }),
+      } as unknown as Accounts,
+      fill: async () => true,
+    });
+    await agents.start();
+    const { id, token } = await agents.addClient("Claude Code");
+    await agents.setOrigins(id, ["https://example.com"]);
+    await agents.setEnabled(true);
+    await vi.waitFor(() => expect(b.ports).toHaveLength(1));
+    const port = b.ports[0] as (typeof b.ports)[number];
+    const ask = async (hid: number, request: Record<string, unknown>) => {
+      for (const l of port.onMessage) l({ hid, request: { token, ...request } });
+      await vi.waitFor(() => expect(b.posted.some((m) => (m as { hid?: number }).hid === hid)).toBe(true));
+      return (b.posted.find((m) => (m as { hid?: number }).hid === hid) as { reply: { logins: { choice: string }[] } })
+        .reply;
+    };
+    const listed = await ask(1, { op: "logins", tabId: 1, origin: "https://example.com" });
+    expect(notify).not.toHaveBeenCalled();
+    const choice = listed.logins[0]?.choice;
+    expect(await ask(2, { op: "sign_in", tabId: 1, origin: "https://example.com", choice })).toMatchObject({
+      ok: true,
+    });
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(notify).toHaveBeenCalledWith("Agent signed in", "Claude Code on https://example.com");
+    expect(JSON.stringify(notify.mock.calls)).not.toMatch(/alice-synthetic|pw-SECRET/);
+    // a refused request (a stale choice) shows nothing
+    expect(await ask(3, { op: "sign_in", tabId: 1, origin: "https://example.com", choice })).toMatchObject({
+      ok: false,
+    });
+    await settle();
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it("keeps only a new client's token hash, and never shows either again", async () => {

@@ -217,7 +217,13 @@ export type Request =
   | { type: "agent-remove-client"; id: string }
   | { type: "agent-set-origins"; id: string; origins: string[] }
   | { type: "agent-set-profile-name"; name: string }
-  | { type: "agent-set-permissions"; id: string; save?: boolean; codes?: boolean }
+  | {
+      type: "agent-set-permissions";
+      id: string;
+      save?: boolean;
+      codes?: boolean;
+      allSites?: boolean;
+    }
   | { type: "agent-clear-activity" }
   | { type: "set-settings"; settings: Partial<Settings> }
   | { type: "set-account-settings"; account: string; settings: Partial<AccountSettings> }

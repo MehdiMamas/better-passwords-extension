@@ -27,6 +27,8 @@ No reply ever contains a password, a verification code, a vault key or a token. 
    - Claude Code: `claude mcp add better-passwords -e BP_AGENT_TOKEN_FILE="$HOME/.bp-assistant-token" -- "$HOME/Library/Application Support/Better Passwords/bin/bp-agent" mcp`
    - Codex (`~/.codex/config.toml`): `[mcp_servers.better-passwords]`, `command` = the bp-agent path, `args = ["mcp"]`, `env = { BP_AGENT_TOKEN_FILE = "<home>/.bp-assistant-token" }`.
 
+Optional per client, off by default: **Any site** (the list is ignored; the assistant may use any login the extension would fill for a person, so it can take the password of any site it can script a page on). Every successful sign-in, save or code shows a system notification (needs the `notifications` permission, Chromium personal build only) with the client's name and the site, never a username, password or code.
+
 Save and verification codes are separate opt-ins per client and are off by default. They are not exposed as MCP tools.
 
 ## States the assistant must handle

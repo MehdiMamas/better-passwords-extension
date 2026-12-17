@@ -666,4 +666,58 @@ describe("Agent sign-in", () => {
       expect(t.codeFills).toHaveLength(0);
     });
   });
+  describe("any site", () => {
+    const withClient = (extra: Record<string, unknown>) => ({
+      enabled: true,
+      clients: [{ id: "claude-code", name: "Claude Code", tokenHash: sha(TOKEN), origins: [], ...extra }],
+    });
+
+    it("signs in on an origin that isn't listed when the client has any site", async () => {
+      const t = await setup({ settings: withClient({ allSites: true }) });
+      const choice = await t.choiceFor("alice");
+      expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toMatchObject({ ok: true });
+      expect(t.fills).toHaveLength(1);
+      const off = await setup({ settings: withClient({}) });
+      expect(await off.list()).toEqual({ ok: false, error: "site_not_allowed" });
+    });
+
+    it("lists every fillable tab for any site, and only the listed ones otherwise", async () => {
+      const t = await setup({ settings: withClient({ allSites: true }) });
+      t.tabs.set(2, `${OTHER}/`);
+      t.tabs.set(3, "http://public.example/");
+      expect(await t.ask({ op: "tabs" })).toEqual({
+        ok: true,
+        op: "tabs",
+        tabs: [
+          { tabId: 1, origin: ORIGIN },
+          { tabId: 2, origin: OTHER },
+        ],
+      });
+      const off = await setup({ settings: withClient({}) });
+      expect(await off.ask({ op: "tabs" })).toEqual({ ok: true, op: "tabs", tabs: [] });
+    });
+
+    it("still refuses a page the extension wouldn't fill, and a related site's login", async () => {
+      const t = await setup({ settings: withClient({ allSites: true }) });
+      t.tabs.set(1, "http://public.example/login");
+      expect(await t.ask({ op: "logins", tabId: 1, origin: "http://public.example" })).toEqual({
+        ok: false,
+        error: "tab_changed",
+      });
+      t.tabs.set(1, `${ORIGIN}/login`);
+      const reply = await t.list();
+      expect(reply.ok && reply.op === "logins" && reply.logins.map((l) => l.username)).toEqual(["alice", "ops"]);
+    });
+
+    it("refuses at the recheck when any site is turned off after listing", async () => {
+      const t = await setup({ settings: withClient({ allSites: true }) });
+      const choice = await t.choiceFor("alice");
+      (t.settings.clients[0] as { allSites?: boolean }).allSites = false;
+      expect(await t.ask({ op: "sign_in", tabId: 1, origin: ORIGIN, choice })).toEqual({
+        ok: false,
+        error: "site_not_allowed",
+      });
+      expect(t.fills).toEqual([]);
+    });
+  });
 });

@@ -45,12 +45,28 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
       status.className = "bad";
     }
   });
-  const permission = (key: "save" | "codes", label: string) => {
+  const sitesBlock = h(
+    "div",
+    {},
+    h("p", { textContent: "Exact sites it may sign in on, one per line (https only, no subdomains):" }),
+    origins,
+  );
+  sitesBlock.hidden = client.allSites;
+  const warning = h("p", {
+    class: "bad",
+    textContent:
+      "On: this program may sign in anywhere you have a login, so the list above is ignored. Each fill still shows a notification.",
+  });
+  warning.hidden = !client.allSites;
+  const permission = (key: "save" | "codes" | "allSites", label: string) => {
     const box = h("input", { type: "checkbox", checked: client[key] });
-    box.addEventListener(
-      "change",
-      () => void send({ type: "agent-set-permissions", id: client.id, [key]: box.checked }),
-    );
+    box.addEventListener("change", () => {
+      void send({ type: "agent-set-permissions", id: client.id, [key]: box.checked });
+      if (key === "allSites") {
+        sitesBlock.hidden = box.checked;
+        warning.hidden = !box.checked;
+      }
+    });
     return h("label", { class: "row" }, box, label);
   };
   const remove = h("button", { class: "danger", textContent: "Revoke" });
@@ -85,8 +101,9 @@ function clientCard(client: AgentView["clients"][number]): HTMLElement {
       h("span", { class: "muted", textContent: client.id }),
     ),
     token,
-    h("p", { textContent: "Exact sites it may sign in on, one per line (https only, no subdomains):" }),
-    origins,
+    permission("allSites", "Any site"),
+    warning,
+    sitesBlock,
     permission("save", "May add a new login after signing up there (never changes a saved one)"),
     permission("codes", "May have a verification code entered there (never sees the digits)"),
     h("div", { class: "row" }, save, remove, status),

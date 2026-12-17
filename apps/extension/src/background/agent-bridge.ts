@@ -23,12 +23,24 @@ const RETRY_MS = 30_000;
 export interface AgentView {
   enabled: boolean;
   profile: { id: string; name: string };
-  clients: { id: string; name: string; origins: string[]; save: boolean; codes: boolean }[];
+  clients: {
+    id: string;
+    name: string;
+    origins: string[];
+    save: boolean;
+    codes: boolean;
+    allSites: boolean;
+  }[];
   activity: AgentEvent[];
   host: "off" | "connecting" | "connected" | { error: string };
 }
 
-type BridgeDeps = Omit<AgentDeps, "settings" | "profile" | "audit" | "hash" | "now" | "newChoice">;
+type BridgeDeps = Omit<AgentDeps, "settings" | "profile" | "audit" | "hash" | "now" | "newChoice"> & {
+  /** A system notification; the text never holds a username, password or code. */
+  notify(title: string, message: string): void;
+};
+/** Outcomes that fill or write something: each one shows a notification, always. */
+const NOTIFIED: Record<string, string> = { sign_in: "signed in", save: "saved a login", code: "entered a code" };
 
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -63,8 +75,11 @@ export class AgentBridge {
   #writes: Promise<unknown> = Promise.resolve();
   #failures: number[] = [];
 
-  constructor(deps: BridgeDeps) {
+  readonly #notify: BridgeDeps["notify"];
+
+  constructor({ notify, ...deps }: BridgeDeps) {
     const self = this;
+    this.#notify = notify;
     this.#agent = new AgentSignIn({
       ...deps,
       settings: () => this.#settings(),
@@ -92,12 +107,13 @@ export class AgentBridge {
     return {
       enabled: settings.enabled,
       profile: await this.#ensureProfile(),
-      clients: settings.clients.map(({ id, name, origins, save, codes }) => ({
+      clients: settings.clients.map(({ id, name, origins, save, codes, allSites }) => ({
         id,
         name,
         origins,
         save: save === true,
         codes: codes === true,
+        allSites: allSites === true,
       })),
       activity: [...(await this.#loadActivity())].reverse(),
       host: this.#host,
@@ -143,15 +159,16 @@ export class AgentBridge {
   /** What a client may do beyond signing in: add new logins, have codes entered. */
   async setPermissions(
     id: string,
-    permissions: { save?: boolean | undefined; codes?: boolean | undefined },
+    permissions: Partial<Record<"save" | "codes" | "allSites", boolean | undefined>>,
   ): Promise<void> {
-    const save = permissions.save === undefined ? undefined : permissions.save === true;
-    const codes = permissions.codes === undefined ? undefined : permissions.codes === true;
+    const changes = Object.fromEntries(
+      (["save", "codes", "allSites"] as const).flatMap((key) =>
+        permissions[key] === undefined ? [] : [[key, permissions[key] === true]],
+      ),
+    );
     await this.#update((s) => ({
       ...s,
-      clients: s.clients.map((c) =>
-        c.id === id ? { ...c, ...(save === undefined ? {} : { save }), ...(codes === undefined ? {} : { codes }) } : c,
-      ),
+      clients: s.clients.map((c) => (c.id === id ? { ...c, ...changes } : c)),
     }));
   }
 
@@ -213,6 +230,15 @@ export class AgentBridge {
   }
 
   #audit(event: AgentEvent): void {
+    const what = NOTIFIED[event.op];
+    if (event.outcome === "ok" && what) {
+      void this.#settings()
+        .then((s) => {
+          const name = s.clients.find((c) => c.id === event.client)?.name ?? "An agent";
+          this.#notify(`Agent ${what}`, `${name} on ${event.origin ?? "a site"}`);
+        })
+        .catch(() => {});
+    }
     // a local process can send failing requests without any token: keep at most a few a minute, so
     // they can't push the real events out of the list
     if (TOKENLESS.has(event.outcome)) {

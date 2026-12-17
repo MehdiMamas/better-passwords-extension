@@ -106,6 +106,8 @@ export default defineConfig({
         // src/background/personal-settings.ts). Chrome lists it as "change your privacy-related
         // settings"; unpacked installs ask nothing, so keep it out of any store build.
         ...(browser === "firefox" ? [] : ["privacy"]),
+        // personal build, Chromium: a notification for every agent fill (notify, entrypoints/background.ts). Shows no warning when installing.
+        ...(browser === "firefox" ? [] : ["notifications"]),
         // Chromium: an open lock on the toolbar icon on local http sign-in pages, checked by the
         // browser without running there (src/background/toolbar-hint.ts). No warning when installing.
         ...(browser === "firefox" ? [] : ["declarativeContent"]),
