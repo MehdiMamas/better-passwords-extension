@@ -68,6 +68,8 @@ export interface TabMemoryDeps {
   usernames(hostname: string): Promise<string[]>;
   /** Whether the user lets cards be saved (the settings). */
   cardsOn(): Promise<boolean>;
+  /** Whether the user wants to be asked to save a new login, or update a changed one (the settings). */
+  offerLogins(step: "new" | "update"): Promise<boolean>;
   /** Asks the user on the tab's page (see SaveCards). */
   prompt(tabId: number): SavePrompt;
   /** Asks the tab's page whether the sign-in went through; undefined when nothing answers. */
@@ -223,7 +225,14 @@ export class TabMemory {
     try {
       const item = { kind: "login", login: { hostname, username, password } } as const;
       const prompt = this.deps.prompt(tabId);
-      outcome = await settled(await offerSave(this.deps.saving, item, { hostname, tab: { tabId }, prompt }));
+      outcome = await settled(
+        await offerSave(this.deps.saving, item, {
+          hostname,
+          tab: { tabId },
+          prompt,
+          allow: this.deps.offerLogins,
+        }),
+      );
     } catch {
       // locked meanwhile, say: it stays unsaved, in the popup's list
     }
@@ -364,6 +373,7 @@ export class TabMemory {
               hostname,
               tab: { tabId },
               prompt: this.deps.prompt(tabId),
+              allow: this.deps.offerLogins,
               // filled from the menu: of several accounts that have it, that one is updated
               filledFrom: chosen && parseRef(chosen.ref).account,
             },

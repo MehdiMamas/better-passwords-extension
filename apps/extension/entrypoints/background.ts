@@ -424,6 +424,7 @@ export default defineBackground(() => {
     saving,
     usernames: (hostname) => accounts.usernames(siteUrl(hostname)),
     cardsOn: async () => (await getSettings()).cards,
+    offerLogins: async (step) => (await getSettings())[step === "new" ? "offerSaveLogins" : "offerUpdateLogins"],
     prompt: (tabId) => saveCards.prompt(tabId),
     // the frame that sent it may have gone with its page: then the page that loaded answers
     signInState: (tabId, frameId) => {

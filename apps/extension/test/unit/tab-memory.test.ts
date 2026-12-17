@@ -45,11 +45,12 @@ async function background({ vault = [], cards, unlocked = true, asksFirst = true
     username: undefined as string | undefined,
   };
   const saved: string[] = [];
-  const settings = { cards: true };
+  const settings = { cards: true, offerSaveLogins: true, offerUpdateLogins: true };
   const deps: TabMemoryDeps = {
     saving,
     usernames: async (hostname) => account.vault.filter((l) => l.hostname === hostname).map((l) => l.username),
     cardsOn: async () => settings.cards,
+    offerLogins: async (step) => (step === "new" ? settings.offerSaveLogins : settings.offerUpdateLogins),
     prompt: () => async (flow, plan) => {
       asked.push({ plan, subject: flow.subject(plan) });
       if (answer === "not-now" || plan.to.state !== "ready") return NOT_SAVED;
@@ -330,6 +331,35 @@ describe("a login sent with a form", () => {
     memory.loginSent(TAB, FRAME, SITE, "bob@example.com", "bob-changed");
     await memory.tabUpdated(TAB, { status: "complete" });
     expect(asked.map((a) => a.plan.step)).toEqual(["update"]);
+  });
+
+  it.each([
+    ["offerSaveLogins", false],
+    ["offerUpdateLogins", true],
+  ] as const)(
+    "a new login is asked about unless offerSaveLogins is off (%s off: asked %s)",
+    async (setting, offered) => {
+      for (const asksFirst of [true, false]) {
+        const { account, memory, asked, settings } = await background({ asksFirst });
+        settings[setting] = false;
+        memory.loginSent(TAB, FRAME, SITE, "new@example.com", "typed-1");
+        await memory.tabUpdated(TAB, { status: "complete" });
+        expect(asked.length > 0 || account.saved.length > 0, `asksFirst ${asksFirst}`).toBe(offered);
+      }
+    },
+  );
+
+  it("isn't offered a changed password with offerUpdateLogins off, a generated password either way it's new", async () => {
+    const vault = [{ id: "b", hostname: SITE, username: "bob@example.com", password: "bob-pass" }];
+    const { memory, asked, settings } = await background({ vault, asksFirst: false });
+    settings.offerUpdateLogins = false;
+    memory.loginSent(TAB, FRAME, SITE, "bob@example.com", "bob-changed");
+    await memory.tabUpdated(TAB, { status: "complete" });
+    expect(asked).toEqual([]);
+    settings.offerSaveLogins = false;
+    memory.generatedFilled(TAB, { hostname: SITE, password: "Gen-1", username: "new@example.com", frameId: FRAME });
+    await memory.tabUpdated(TAB, { status: "loading" });
+    expect(asked).toEqual([]);
   });
 
   it("on a password-only step, is for the login chosen on the username step", async () => {

@@ -98,6 +98,7 @@ export async function offerSave(
     prompt,
     filledFrom,
     elsewhere,
+    allow,
   }: {
     hostname: string;
     tab: Tab;
@@ -105,6 +106,8 @@ export async function offerSave(
     filledFrom?: string | undefined;
     /** See SaveFlow.elsewhere. */
     elsewhere?: (() => void) | undefined;
+    /** With `prompt`: whether the user wants to be asked about this step (the settings); no: nothing is saved. */
+    allow?: ((step: "new" | "update") => Promise<boolean>) | undefined;
   },
 ): Promise<SaveOutcome> {
   const flow = flowFor(saving, item, hostname, tab, filledFrom, elsewhere);
@@ -113,6 +116,7 @@ export async function offerSave(
   if (plan.step === "saved") return { status: "saved", username: plan.name, confirmed: true };
   // the user said save, in the popup: an update included, as that's this password they chose
   if (!prompt) return outcomeOf(await flow.write(plan.to.account, "update"), plan.to);
+  if (allow && !(await allow(plan.step))) return NOT_SAVED;
   if (plan.to.state === "ready" && plan.to.asksFirst)
     return outcomeOf(await flow.write(plan.to.account, plan.step), plan.to);
   return prompt(flow, plan);
