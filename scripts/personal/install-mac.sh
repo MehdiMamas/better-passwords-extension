@@ -11,7 +11,8 @@ setup=1
 [ "${1:-}" = "--no-setup" ] && setup=0
 
 tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" |
-  grep -o '"tag_name": *"personal-v[^"]*"' | head -1 | sed 's/.*"\(personal-v[^"]*\)"/\1/')
+  grep -o '"tag_name": *"personal-v[^"]*"' | sed 's/.*"\(personal-v[^"]*\)"/\1/' | sort -V | tail -1)
+# sort -V: GitHub lists 2.10.3.9 before 2.10.3.10, so "first" isn't "newest"
 [ -n "$tag" ] || { echo "No personal release found on $REPO." >&2; exit 1; }
 
 mkdir -p "$DIR"
