@@ -53,14 +53,17 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | The site's own button or icon covers a whole end of the field, corners too ("Show password", a key) | Not filled |
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
+| A private window | As in any other, if the user lets the extension run there, which browsers don't by default: the same setting, and the same unlocked accounts. Filling on load keeps nothing on disk. The tab and origin of the last read (above) are in memory, until the tab closes |
 | A script sends the form, so it says no method | Filled if the password field has no name. With one, not filled: sent before the script runs, or without it, the form would put the password in the address. Of 49 public sign-ins looked at, 15 said no method, and 9 of those had a name |
 
 ## What it can't prevent
 
 **A script in the page's own origin** (a cross-site scripting hole, or a compromised script the site loads) can read whatever is filled there. With a menu, it gets the password when the user signs in. With this setting, it gets it when the page loads. That's true of every password manager that fills on load, and why the setting is off until the user turns it on.
 
-**HTML and CSS put into the page, without any script,** can't send the form to another site, or read the password by a `pattern`. They can still:
+**HTML and CSS put into the page, without any script,** can't send the form to another site, or read the password by a `pattern`, if they're there when it's filled. They can still:
 
+- send the form to another site if the page adds them later (comments its script loads, say): all this is checked as the form is filled, not again when it's sent
 - tell that a login was filled, how long its password is (a field that grows with its text, by `field-sizing`), whether its username is an email address and which characters it has (a font for each, by `unicode-range`), and whether the username or the password starts with right-to-left text (`dir="auto"`)
 - read the password itself where the page's own script copies what's in the field to its `value` attribute, as React does with its controlled fields: a selector like `[value^="a"]` matches it there. That's as true of a password the user types
-- hide a field with something that lets clicks through (`pointer-events: none`), or with the field's own label: neither counts as covering it
+- hide a field once it's filled, or before that under something that lets clicks through (`pointer-events: none`), under its own label, under a cover with holes just where we look, or in a closed shadow root
+- write a whole sign-in form that's sent to the page's own site, as it should be, but to an address there that publishes what it gets (a comment form, say) or passes it on (a redirect that repeats the POST). No check of where a form goes can stop that. The user still has to send it: a fill never does
