@@ -1,6 +1,6 @@
 # Privacy policy
 
-Better Passwords (the browser extension and the optional Mac companion app) handles the information described below to fill and save logins and suggest email addresses. The developer receives none of this information. It works with the password managers you add to it: Apple Passwords, through Apple’s local password helper (built into macOS, or part of iCloud for Windows), Bitwarden, through Bitwarden’s servers or your own, and Strongbox, through the Strongbox app on your Mac. Optional Hide My Email connects to Apple’s iCloud.
+Better Passwords (the browser extension and the optional Mac companion app) handles the information described below to fill and save logins and suggest email addresses. The developer receives none of this information, unless you send a report about a page (see “Reporting a page” below). It works with the password managers you add to it: Apple Passwords, through Apple’s local password helper (built into macOS, or part of iCloud for Windows), Bitwarden, through Bitwarden’s servers or your own, and Strongbox, through the Strongbox app on your Mac. Optional Hide My Email connects to Apple’s iCloud.
 
 ## What it handles, and where
 
@@ -33,6 +33,7 @@ The extension asks the Strongbox app on your Mac, through Strongbox’s own brow
 
 ### Everything else
 
+- **Adding a verification code.** When you click a code field on a page that shows a setup QR code, or open the popup there, the extension reads that code on your device. If the page's QR code can't be read directly, the popup reads it from a picture of the tab, which is discarded right away. The setup key is kept in the browser's memory for ten minutes at most, and goes only where you choose: to Apple Passwords on your Mac, encrypted to your Bitwarden server, or to your clipboard.
 - **Settings.** Your settings (for example, whether to show suggestions in login fields) are saved in the browser's extension storage on your device.
 - **Hide My Email (only if you turn it on).** The extension asks iCloud, using your icloud.com sign-in in that browser, for your Hide My Email addresses and creates new ones when you ask. It sends iCloud the site's hostname as the new address's label, as Safari does. The extension keeps temporary service information and site-specific alias suggestions in memory. It does not save them to disk. It saves two things about your icloud.com sign-in: whether you chose “Keep me signed in”, and when it last checked. If you did, it checks with iCloud about once a week so the sign-in doesn't run out. It also checks when you open the extension's popup, to show a sign-in link if you're signed out. Turning Hide My Email off deletes both. Your iCloud session cookies authenticate these requests to Apple. In Firefox, enabling this feature requests optional data permissions; revoking them prevents further iCloud requests.
 - **Hide My Email with the companion app.** If you aren't signed in to icloud.com, or iCloud doesn't answer, the companion app can open Apple's own Hide My Email window instead. It gives Apple the site's hostname, and reads your iCloud account's ID from macOS to open the window for that account. The ID isn't stored or sent to the extension. The new address is passed to the extension on your Mac and kept in the browser's memory until you quit the browser.
@@ -43,13 +44,20 @@ The extension asks the Strongbox app on your Mac, through Strongbox’s own brow
 ## What it doesn't do
 
 - No analytics, telemetry, crash reporting or ads.
-- No servers of ours. The project runs no backend. The extension's only network requests are to the Bitwarden server you sign in to, if you add a Bitwarden account, and to Apple's iCloud, for Hide My Email, only if you turn it on.
+- No account with us, and no server that your passwords, logins or settings go to. The extension's only network requests are to the Bitwarden server you sign in to, if you add a Bitwarden account, to Apple's iCloud, for Hide My Email, only if you turn it on, and to betterpasswords.app when you send a report about a page.
+- **Reporting a page (only when you click Send).** “Report this page” in the toolbar popup tells the developer about a site that doesn't fill right, so it can be fixed. You choose whether to include a cleaned copy of the page's forms, or to send just your note. A report contains:
+  - the page's address without its query (nothing after the “?”), or no address at all for a local or private one;
+  - what you said is wrong, and your note if you write one;
+  - if you include the page, how its forms are built: their fields, labels, buttons and headings, the links that reset a password, and what the extension took each field for, in the page and in the frames inside it;
+  - the extension, browser and system versions, whether suggestions are turned on, whether a password manager was unlocked, and how the last fill on that site in the past 30 minutes ended (for example “a login, from the menu, nothing filled”, never which login). In Firefox, these are left out if you send just your note.
+
+  It never contains what you typed into the page, your passwords, usernames or codes. Email addresses, long numbers and random IDs in the page's text and in your note are replaced before sending. Nothing can recognize a password written in a note, so please don't include one. A name the page shows in a heading or a button could still be included. Reports go through betterpasswords.app, which runs on Cloudflare, to a private GitHub repository only the developer can read. An AI model (Anthropic's Claude) may read them to help with a fix. Your IP address isn't stored with a report; it's only used for a moment to limit how many are sent. In Firefox, the first report that includes the page asks for your permission to send website content. Each report gets a random ID. The extension keeps the IDs of the reports you sent, with the sites' names, in its storage on your device for up to 180 days, so it can tell you when an update fixes one. That check happens on your device.
 - **Update checks (companion app only).** Once a day the companion app fetches the list of releases from betterpasswords.app, and downloads an update from GitHub when you accept one. These requests carry the app's version and macOS version, as any download does, and your IP address; nothing else. You can turn the checks off in the app.
-- **Reporting a problem (only when you click it).** "Email the developer" or "report it on GitHub" opens your mail app or GitHub's issue form, pre-filled with the extension, browser and macOS versions. Nothing is sent unless you submit the issue or send the email yourself.
-- No sale of data or use for advertising. Information is shared only with Apple’s services, the local helper/companion, the Strongbox app on your Mac, the Bitwarden server you sign in to, and the websites you choose, as described above.
+- **Reporting another problem (only when you click it).** "Email the developer" or "report it on GitHub" opens your mail app or GitHub's issue form, pre-filled with the extension, browser and macOS versions. Nothing is sent unless you submit the issue or send the email yourself.
+- No sale of data or use for advertising. Information is shared only with Apple’s services, the local helper/companion, the Strongbox app on your Mac, the Bitwarden server you sign in to, the websites you choose, and the developer when you send a report, as described above.
 
 ## Contact
 
 Questions: open an issue at https://github.com/fanckush/better-passwords-extension, or email fanckush@gmail.com. For security reports, see [SECURITY.md](SECURITY.md).
 
-Last updated: November 2026.
+Last updated: December 2026.

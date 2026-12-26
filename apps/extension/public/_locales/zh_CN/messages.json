@@ -115,6 +115,9 @@
   "no_username": {
     "message": "（无用户名）"
   },
+  "last_used": {
+    "message": "上次使用"
+  },
   "verification_code": {
     "message": "验证码"
   },
@@ -473,14 +476,20 @@
   "popup_account_passkeys_detail": {
     "message": "用于登录，并保存新的通行密钥"
   },
-  "popup_addresses": {
-    "message": "地址"
-  },
-  "popup_addresses_detail": {
-    "message": "显示图标，不显示浏览器的列表"
-  },
   "popup_suggestions": {
     "message": "建议"
+  },
+  "popup_settings": {
+    "message": "设置"
+  },
+  "popup_what_to_suggest": {
+    "message": "建议的内容"
+  },
+  "popup_browser_suggestions": {
+    "message": "浏览器自带的建议"
+  },
+  "popup_passkeys_addresses": {
+    "message": "通行密钥和地址"
   },
   "popup_saved_passwords": {
     "message": "已存密码"
@@ -573,17 +582,6 @@
   "popup_touch_id_unlock_first": {
     "message": "解锁 Bitwarden 后即可打开"
   },
-  "popup_touch_id_for": {
-    "message": "$NAME$ 的触控 ID",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Bitwarden 的触控 ID"
-  },
   "popup_open_companion": {
     "message": "打开 App…"
   },
@@ -611,6 +609,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "添加验证码"
+  },
+  "code_add_link": {
+    "message": "添加验证码…"
+  },
+  "code_add_in": {
+    "message": "在 $ACCOUNT$ 中添加…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "在 $ACCOUNT$ 中新建登录信息",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "正在添加…"
+  },
+  "code_added_in": {
+    "message": "已在 $ACCOUNT$ 中添加？",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "填充验证码"
+  },
+  "code_open_again": {
+    "message": "再次打开 $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "拷贝设置密钥"
+  },
+  "code_copy_again": {
+    "message": "再次拷贝设置密钥"
+  },
+  "code_paste_in": {
+    "message": "用于粘贴到 $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "在 $ACCOUNT$ 中移除验证码",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ 已有验证码",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "替换验证码…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ 已有验证码。替换后无法撤销。",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "替换"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$ 需要在 $ACCOUNT$ 中输入主密码",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "解锁 $ACCOUNT$ 以添加验证码",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "再次解锁以查看新验证码"
+  },
+  "code_setup_key": {
+    "message": "设置密钥"
+  },
+  "code_paste_hint": {
+    "message": "拷贝 $SITE$ 在二维码旁显示的设置密钥，然后粘贴到此处。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "这不是设置密钥。"
+  },
+  "code_no_field": {
+    "message": "此页面没有验证码输入框。"
   },
   "this_site": {
     "message": "此网站"
@@ -1357,6 +1482,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "所有账户"
+  },
+  "save_all_title": {
+    "message": "保存到所有账户？"
+  },
+  "save_all_partly": {
+    "message": "未能保存到所有账户"
+  },
+  "save_to_all": {
+    "message": "全部保存"
+  },
+  "save_to_unlocked": {
+    "message": "仅保存到已解锁的账户"
+  },
+  "save_row_new": {
+    "message": "尚未保存"
+  },
+  "save_row_changed": {
+    "message": "新密码"
+  },
+  "save_row_there": {
+    "message": "已有此登录信息"
+  },
+  "save_row_same": {
+    "message": "已经保存过"
+  },
+  "save_row_unavailable": {
+    "message": "在此浏览器中不可用"
+  },
+  "save_row_saving": {
+    "message": "正在保存…"
+  },
+  "save_row_asking": {
+    "message": "等待你确认"
+  },
+  "save_row_updated": {
+    "message": "已更新"
+  },
+  "save_row_sent": {
+    "message": "已发送到 $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "无法保存"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ 已锁定，其中可能已有此卡。",
     "placeholders": {
@@ -1450,6 +1625,151 @@
   "report_github": {
     "message": "在 GitHub 上报告"
   },
+  "report_page": {
+    "message": "报告此页面"
+  },
+  "report_want_reply": {
+    "message": "需要回复？$EMAIL$或$GITHUB$。",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "$SITE$ 上有什么问题？",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "没有出现建议"
+  },
+  "report_wrong_suggestions": {
+    "message": "建议不正确"
+  },
+  "report_wrong_fill": {
+    "message": "填错了栏位"
+  },
+  "report_no_fill": {
+    "message": "选择建议后什么都没填"
+  },
+  "report_covered": {
+    "message": "浏览器自带的建议挡住了"
+  },
+  "report_not_saved": {
+    "message": "没有询问是否保存"
+  },
+  "report_another_problem": {
+    "message": "其他问题"
+  },
+  "report_note_optional": {
+    "message": "还有要补充的吗？切勿填写密码。"
+  },
+  "report_note_required": {
+    "message": "出了什么问题？切勿填写密码。"
+  },
+  "report_send_title": {
+    "message": "你想发送什么？"
+  },
+  "report_with_page": {
+    "message": "包含表单"
+  },
+  "report_with_page_detail": {
+    "message": "修复更快"
+  },
+  "report_without_page": {
+    "message": "仅备注"
+  },
+  "report_without_page_detail": {
+    "message": "修复较慢"
+  },
+  "report_value_left_out": {
+    "message": "不包含"
+  },
+  "report_username": {
+    "message": "用户名"
+  },
+  "report_no_form": {
+    "message": "此页面没有表单"
+  },
+  "report_never_sent": {
+    "message": "不包含你在页面中输入的内容。"
+  },
+  "report_browser_asks": {
+    "message": "浏览器会请求你的许可。"
+  },
+  "report_thanks_title": {
+    "message": "已发送，谢谢！"
+  },
+  "report_thanks": {
+    "message": "你正在帮助所有人改善 $SITE$。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "已发送"
+  },
+  "report_step_sent_when": {
+    "message": "刚刚"
+  },
+  "report_step_checked": {
+    "message": "查看问题"
+  },
+  "report_step_checked_when": {
+    "message": "一天之内"
+  },
+  "report_step_fixed": {
+    "message": "在更新中修复"
+  },
+  "report_step_fixed_when": {
+    "message": "通常 3 天之内"
+  },
+  "report_will_tell": {
+    "message": "修复后，你会在这里看到。"
+  },
+  "report_offer": {
+    "message": "这里有什么不正常吗？"
+  },
+  "report_waiting": {
+    "message": "已于 $DATE$报告。修复后，你会在这里看到。",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "此页面上什么都没填。"
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ 已修复",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "你报告的问题已在此版本中修复。谢谢！"
+  },
+  "report_field": {
+    "message": "报告此输入框的问题"
+  },
+  "send": {
+    "message": "发送"
+  },
+  "report_failed": {
+    "message": "无法发送报告。"
+  },
   "saved_in_password_managers": {
     "message": "已保存在你的密码管理器中"
   },
@@ -1490,6 +1810,42 @@
   },
   "pitch_dont_suggest": {
     "message": "不再推荐 Better Passwords App"
+  },
+  "bp_title": {
+    "message": "要关闭浏览器的密码管理器吗？"
+  },
+  "bp_lead": {
+    "message": "这样它就不会也来保存或推荐密码。"
+  },
+  "bp_turn_off": {
+    "message": "关闭"
+  },
+  "bp_off": {
+    "message": "浏览器的密码管理器已关闭"
+  },
+  "bp_off_saved": {
+    "message": "在你从浏览器中删除之前，它可能仍会填充已保存的密码。请先转移需要的密码。"
+  },
+  "bp_show_saved": {
+    "message": "显示已保存的密码"
+  },
+  "bp_off_undo": {
+    "message": "你可以从工具栏重新打开。"
+  },
+  "bp_refused": {
+    "message": "你的浏览器不允许扩展更改此设置。你可以在浏览器设置中关闭。"
+  },
+  "bp_open_settings": {
+    "message": "打开浏览器设置"
+  },
+  "bp_turn_off_manager": {
+    "message": "关闭浏览器的密码管理器"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "不再保存或推荐密码"
+  },
+  "bp_dont_offer": {
+    "message": "不再提议关闭浏览器的密码管理器"
   },
   "pitch_skip_step": {
     "message": "下次跳过此步骤"
@@ -1566,6 +1922,15 @@
   },
   "error_code_gone": {
     "message": "此验证码已不再保存。"
+  },
+  "error_login_has_code": {
+    "message": "此登录信息现在有其他验证码。"
+  },
+  "error_setup_gone": {
+    "message": "此设置已过期。请重新载入页面，然后重试。"
+  },
+  "error_copy": {
+    "message": "无法拷贝。请重试。"
   },
   "error_card_gone": {
     "message": "此卡已不再保存。"

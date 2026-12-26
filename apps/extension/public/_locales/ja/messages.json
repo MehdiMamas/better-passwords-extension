@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(ユーザ名なし)"
   },
+  "last_used": {
+    "message": "前回使用"
+  },
   "verification_code": {
     "message": "確認コード"
   },
@@ -473,14 +476,20 @@
   "popup_account_passkeys_detail": {
     "message": "サインインに使い、新しいものを保存"
   },
-  "popup_addresses": {
-    "message": "住所"
-  },
-  "popup_addresses_detail": {
-    "message": "ブラウザのリストの代わりにアイコンを表示"
-  },
   "popup_suggestions": {
     "message": "候補"
+  },
+  "popup_settings": {
+    "message": "設定"
+  },
+  "popup_what_to_suggest": {
+    "message": "候補に表示する項目"
+  },
+  "popup_browser_suggestions": {
+    "message": "ブラウザの候補"
+  },
+  "popup_passkeys_addresses": {
+    "message": "パスキーと住所"
   },
   "popup_saved_passwords": {
     "message": "保存済みのパスワード"
@@ -573,17 +582,6 @@
   "popup_touch_id_unlock_first": {
     "message": "オンにするにはBitwardenのロックを解除"
   },
-  "popup_touch_id_for": {
-    "message": "$NAME$のTouch ID",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "BitwardenのTouch ID"
-  },
   "popup_open_companion": {
     "message": "アプリを開く…"
   },
@@ -611,6 +609,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "確認コードを追加"
+  },
+  "code_add_link": {
+    "message": "確認コードを追加…"
+  },
+  "code_add_in": {
+    "message": "$ACCOUNT$で追加…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "$ACCOUNT$に新しいログイン情報を追加",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "追加中…"
+  },
+  "code_added_in": {
+    "message": "$ACCOUNT$で追加しましたか?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "コードを入力"
+  },
+  "code_open_again": {
+    "message": "$ACCOUNT$をもう一度開く",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "セットアップキーをコピー"
+  },
+  "code_copy_again": {
+    "message": "セットアップキーをもう一度コピー"
+  },
+  "code_paste_in": {
+    "message": "$ACCOUNT$にペーストします",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "$ACCOUNT$でコードを削除",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$にはすでにコードがあります",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "確認コードを置き換える…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$にはすでにコードがあります。置き換えると元に戻せません。",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "置き換える"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$には$ACCOUNT$でマスターパスワードが必要です",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "$ACCOUNT$のロックを解除してコードを追加",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "もう一度ロックを解除して新しいコードを表示"
+  },
+  "code_setup_key": {
+    "message": "セットアップキー"
+  },
+  "code_paste_hint": {
+    "message": "$SITE$のQRコードの近くに表示されているセットアップキーをコピーして、ここにペーストしてください。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "これはセットアップキーではありません。"
+  },
+  "code_no_field": {
+    "message": "このページには確認コードの入力欄がありません。"
   },
   "this_site": {
     "message": "このサイト"
@@ -1357,6 +1482,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "すべてのアカウント"
+  },
+  "save_all_title": {
+    "message": "すべてのアカウントに保存しますか？"
+  },
+  "save_all_partly": {
+    "message": "一部のアカウントに保存できませんでした"
+  },
+  "save_to_all": {
+    "message": "すべてに保存"
+  },
+  "save_to_unlocked": {
+    "message": "ロック解除済みのアカウントにのみ保存"
+  },
+  "save_row_new": {
+    "message": "未保存"
+  },
+  "save_row_changed": {
+    "message": "新しいパスワード"
+  },
+  "save_row_there": {
+    "message": "このログイン情報があります"
+  },
+  "save_row_same": {
+    "message": "保存済み"
+  },
+  "save_row_unavailable": {
+    "message": "このブラウザでは使えません"
+  },
+  "save_row_saving": {
+    "message": "保存中…"
+  },
+  "save_row_asking": {
+    "message": "確認を待っています"
+  },
+  "save_row_updated": {
+    "message": "更新しました"
+  },
+  "save_row_sent": {
+    "message": "$ACCOUNT$に送信しました",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "保存できませんでした"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$はロックされています。このカードはすでに保存されている可能性があります。",
     "placeholders": {
@@ -1450,6 +1625,151 @@
   "report_github": {
     "message": "GitHubで報告してください"
   },
+  "report_page": {
+    "message": "このページを報告する"
+  },
+  "report_want_reply": {
+    "message": "返信が必要ですか？$EMAIL$か、$GITHUB$。",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "$SITE$の問題は何ですか？",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "候補が表示されない"
+  },
+  "report_wrong_suggestions": {
+    "message": "候補が間違っている"
+  },
+  "report_wrong_fill": {
+    "message": "違う欄に入力される"
+  },
+  "report_no_fill": {
+    "message": "候補を選んでも入力されない"
+  },
+  "report_covered": {
+    "message": "ブラウザの候補が邪魔になる"
+  },
+  "report_not_saved": {
+    "message": "保存するか聞かれない"
+  },
+  "report_another_problem": {
+    "message": "その他"
+  },
+  "report_note_optional": {
+    "message": "補足があれば書いてください。パスワードは絶対に含めないでください。"
+  },
+  "report_note_required": {
+    "message": "何が問題ですか？パスワードは絶対に含めないでください。"
+  },
+  "report_send_title": {
+    "message": "何を送信しますか？"
+  },
+  "report_with_page": {
+    "message": "フォームを含める"
+  },
+  "report_with_page_detail": {
+    "message": "修正が早い"
+  },
+  "report_without_page": {
+    "message": "メモのみ"
+  },
+  "report_without_page_detail": {
+    "message": "修正に時間がかかる"
+  },
+  "report_value_left_out": {
+    "message": "含まれません"
+  },
+  "report_username": {
+    "message": "ユーザ名"
+  },
+  "report_no_form": {
+    "message": "このページにフォームはありません"
+  },
+  "report_never_sent": {
+    "message": "ページに入力した内容は含まれません。"
+  },
+  "report_browser_asks": {
+    "message": "ブラウザが許可を求めます。"
+  },
+  "report_thanks_title": {
+    "message": "送信しました。ありがとうございます！"
+  },
+  "report_thanks": {
+    "message": "$SITE$の改善はすべての人の役に立ちます。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "送信"
+  },
+  "report_step_sent_when": {
+    "message": "たった今"
+  },
+  "report_step_checked": {
+    "message": "調査"
+  },
+  "report_step_checked_when": {
+    "message": "1日以内"
+  },
+  "report_step_fixed": {
+    "message": "アップデートで修正"
+  },
+  "report_step_fixed_when": {
+    "message": "通常3日以内"
+  },
+  "report_will_tell": {
+    "message": "修正されたら、ここでお知らせします。"
+  },
+  "report_offer": {
+    "message": "うまく動作しませんか？"
+  },
+  "report_waiting": {
+    "message": "$DATE$に報告済み。修正されたら、ここでお知らせします。",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "このページには何も入力されませんでした。"
+  },
+  "report_fixed_title": {
+    "message": "$SITE$が修正されました",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "ご報告いただいた問題は、このバージョンで修正されました。ありがとうございます！"
+  },
+  "report_field": {
+    "message": "この入力欄の問題を報告"
+  },
+  "send": {
+    "message": "送信"
+  },
+  "report_failed": {
+    "message": "報告を送信できませんでした。"
+  },
   "saved_in_password_managers": {
     "message": "パスワードマネージャーに保存済み"
   },
@@ -1490,6 +1810,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Better Passwordsアプリを今後提案しない"
+  },
+  "bp_title": {
+    "message": "ブラウザのパスワードマネージャをオフにしますか？"
+  },
+  "bp_lead": {
+    "message": "ブラウザからもパスワードの保存や候補の表示をされることがなくなります。"
+  },
+  "bp_turn_off": {
+    "message": "オフにする"
+  },
+  "bp_off": {
+    "message": "ブラウザのパスワードマネージャはオフです"
+  },
+  "bp_off_saved": {
+    "message": "ブラウザに保存済みのパスワードは、そこで削除するまで自動入力されることがあります。必要なものは先に移してください。"
+  },
+  "bp_show_saved": {
+    "message": "保存済みのパスワードを表示"
+  },
+  "bp_off_undo": {
+    "message": "ツールバーからオンに戻せます。"
+  },
+  "bp_refused": {
+    "message": "このブラウザでは拡張機能からこの設定を変更できません。ブラウザの設定でオフにできます。"
+  },
+  "bp_open_settings": {
+    "message": "ブラウザの設定を開く"
+  },
+  "bp_turn_off_manager": {
+    "message": "ブラウザのパスワードマネージャをオフにする"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "パスワードの保存や候補の表示をしなくなります"
+  },
+  "bp_dont_offer": {
+    "message": "ブラウザのパスワードマネージャをオフにする提案を今後表示しない"
   },
   "pitch_skip_step": {
     "message": "次回からこの手順を省略"
@@ -1566,6 +1922,15 @@
   },
   "error_code_gone": {
     "message": "この確認コードはもう保存されていません。"
+  },
+  "error_login_has_code": {
+    "message": "このログイン情報には別のコードが追加されています。"
+  },
+  "error_setup_gone": {
+    "message": "このセットアップは期限切れです。ページを再読み込みしてもう一度お試しください。"
+  },
+  "error_copy": {
+    "message": "コピーできませんでした。もう一度お試しください。"
   },
   "error_card_gone": {
     "message": "このカードはもう保存されていません。"

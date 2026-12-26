@@ -1,10 +1,14 @@
 import { BrowserDropdown } from "@/src/autofill/browser-dropdown.ts";
+import { browserFilled } from "@/src/autofill/browser-fill.ts";
 import {
   ATTRIBUTE_ORIGINAL,
   asksForPasskeys,
   focusWithoutBrowserLists,
   hasHiddenAddressList,
   hasHiddenPasskeyList,
+  listsSavedPasswords,
+  readOnlyAfterTyping,
+  readOnlyThisClick,
   restoreBrowserLists,
   showBrowserListsOnce,
   skipBrowserListsThisClick,
@@ -30,6 +34,7 @@ import { SaveCardHost } from "@/src/autofill/save-card-host.ts";
 import { SentForms } from "@/src/autofill/sent-forms.ts";
 import { deepActiveElement, deepQueryAll, deepTarget, formOf, isFocused } from "@/src/autofill/shadow.ts";
 import { isGone } from "@/src/autofill/submission.ts";
+import { setupImages, setupLinks } from "@/src/codes/candidates.ts";
 import { FILL_MATCHES } from "@/src/config.ts";
 import {
   asksForUsername,
@@ -105,6 +110,14 @@ export default defineContentScript({
     // browser's, so the browser's lists aren't hidden then (see browser-lists.content.ts).
     // Undefined until the settings are read: nothing opens on focus meanwhile.
     let minimal: boolean | undefined;
+    // point out the browser's own password manager when it fills a login form too (a setting)
+    let browserFillHint = true;
+    // the user turned the browser's own password manager off (a copy of the browser's setting)
+    let browserPasswordsOff = false;
+    // the menu opens by itself (a setting)
+    let inlineMenu = true;
+    // the last menu asked for on this page can't show that line (not set up yet, or no menu here)
+    let noBrowserFillLine = false;
     const menuIcons = new MenuIcons((fields) => send({ type: "menu-icons", fields }));
     // the browser's own list on a field, which a click on our icon must close (see browser-dropdown.ts)
     const browserDropdown = new BrowserDropdown();
@@ -179,7 +192,14 @@ export default defineContentScript({
       const before = field.value;
       const unsure = kind === "login" && isUnsurePasswordField(field);
       const signIn = kind === "email" && maySignIn(field);
-      const { show, nonce, orGenerate } = await send({ type: "autofill-status", kind, unsure, signIn }).catch(() => ({
+      const setup = kind === "one-time-code" && lookForSetup();
+      const { show, nonce, orGenerate } = await send({
+        type: "autofill-status",
+        kind,
+        unsure,
+        signIn,
+        setup,
+      }).catch(() => ({
         show: "none" as const,
         nonce: undefined,
         orGenerate: undefined,
@@ -188,6 +208,10 @@ export default defineContentScript({
       if (ticket !== request || !isFocused(field)) return;
       const passkeys = hasHiddenPasskeyList(field);
       const quiet = !asked;
+      if (kind === "login" || kind === "email") {
+        noBrowserFillLine = nonce === undefined || show === "none" || show === "setup";
+      }
+      const browserFill = hintsBrowserFill(field, kind);
       if (nonce === undefined) {
         menu.close();
         // no menu here, so nothing can show the browser's lists on request: give them back
@@ -209,7 +233,7 @@ export default defineContentScript({
           menu.close();
         }
       } else if (show === "email" && kind === "email") {
-        menu.open(field, "email", kind, nonce, { logins: signIn, passkeys, quiet });
+        menu.open(field, "email", kind, nonce, { logins: signIn, passkeys, quiet, browserFilled: browserFill });
         typedWhileAsking(field, kind, before);
       } else if (show === "codes" && kind === "one-time-code") {
         menu.open(field, "codes", kind, nonce, { quiet });
@@ -218,11 +242,35 @@ export default defineContentScript({
       } else if (show === "logins" || show === "generate" || show === "locked" || show === "setup") {
         // "locked" and "setup" too: login fields include guessed usernames, but only next to a
         // password field, and the email field is usually the first one people click
-        menu.open(field, show, kind, nonce, { orGenerate: orGenerate ?? false, passkeys, quiet });
+        menu.open(field, show, kind, nonce, {
+          orGenerate: orGenerate ?? false,
+          passkeys,
+          quiet,
+          browserFilled: browserFill,
+        });
         typedWhileAsking(field, kind, before);
       } else {
         menu.close();
       }
+    }
+
+    // the images last seen while in a code field that may be an authenticator setup's QR code
+    let setupImagesSeen = new Set<Element>();
+
+    /** Whether the page may show an authenticator setup, for the code field the user is in (docs/adding-codes.md). */
+    function lookForSetup(): boolean {
+      setupImagesSeen = new Set(setupImages());
+      return setupImagesSeen.size > 0 || setupLinks().length > 0;
+    }
+
+    /** A code field the user is in already, on a page whose QR code only showed now: asked about again. */
+    function lookAgainForSetup(asked: boolean) {
+      const field = deepActiveElement();
+      if (minimal !== false || fillingCode || !(field instanceof HTMLInputElement)) return;
+      if (fieldKind(field) !== "one-time-code" || dismissed === field || dismissedGroup.has(field)) return;
+      if (setupImages().every((image) => setupImagesSeen.has(image))) return;
+      if (menu.anchor === field) menu.close();
+      void offer(field, "one-time-code", asked);
     }
 
     /** Whether `field` is one whose menu narrows down as the user types (see the "input" listener). */
@@ -250,6 +298,20 @@ export default defineContentScript({
      */
     function offerPasskeys() {
       if (menu.isOpen && menu.anchor && hasHiddenPasskeyList(menu.anchor)) tellMenu({ type: "menu-passkeys" });
+    }
+
+    /**
+     * Tells the open menu that the browser's own password manager filled its form after the menu
+     * opened: the user picked one of the browser's passwords, or the browser filled the page as it
+     * loaded under a menu already open on an autofocused field. The menu ignores repeats.
+     */
+    function offerBrowserFillHint() {
+      if (menu.isOpen && menu.anchor && hintsBrowserFill(menu.anchor)) tellMenu({ type: "menu-browser-filled" });
+    }
+
+    /** Whether the menu on `field` points out that the browser filled its form too (see browser-fill.ts). */
+    function hintsBrowserFill(field: HTMLInputElement, kind = fieldKind(field)): boolean {
+      return browserFillHint && (kind === "login" || kind === "email") && browserFilled(field);
     }
     const listsHidden = new MutationObserver((records) => {
       if (records.some((record) => record.target === menu.anchor)) offerPasskeys();
@@ -301,6 +363,9 @@ export default defineContentScript({
 
     /** Minimal mode on or off, from the settings; on, any change to them may change which fields get icons. */
     function applySettings(settings: unknown) {
+      browserFillHint = (settings as Partial<Settings> | undefined)?.browserFillHint !== false;
+      browserPasswordsOff = (settings as Partial<Settings> | undefined)?.browserPasswordsOff === true;
+      inlineMenu = (settings as Partial<Settings> | undefined)?.inlineMenu !== false;
       const on = (settings as Partial<Settings> | undefined)?.minimalMode === true;
       if (on === minimal) {
         if (on) menuIcons.refresh();
@@ -320,6 +385,11 @@ export default defineContentScript({
     browser.storage.onChanged.addListener(settingsChanged);
     // an orphaned copy (extension updated or disabled) has lost browser.storage by now
     ctx.onInvalidated(() => browser.storage?.onChanged.removeListener(settingsChanged));
+
+    /** Turned off, the browser would still list the passwords it saved before, over our menu. */
+    function keepsListClosed(field: HTMLInputElement): boolean {
+      return browserPasswordsOff && listsSavedPasswords(field, fieldKind(field));
+    }
 
     /** The field a press on `target` is for: the field itself, or the one its label is for. */
     function fieldPressed(target: EventTarget | null): HTMLInputElement | undefined {
@@ -438,6 +508,21 @@ export default defineContentScript({
         // any later click in a field where the browser has shown its list, or on its label: it skips
         // this one (a label's click gives the field focus, which Firefox opens its list on)
         if (event.button === 0 && field) skipBrowserListsThisClick(field);
+        // the browser filled the form: its list of saved passwords would open over our menu, right on
+        // the line that says so. Minimal mode: a click in the field is the browser's
+        if (
+          event.isTrusted &&
+          event.button === 0 &&
+          field &&
+          minimal === false &&
+          inlineMenu &&
+          !noBrowserFillLine &&
+          hintsBrowserFill(field)
+        ) {
+          readOnlyThisClick(field);
+        }
+        if (event.isTrusted && event.button === 0 && field && keepsListClosed(field)) readOnlyThisClick(field);
+        if (event.button === 0 && field && isFocused(field)) lookAgainForSetup(true);
         const clicked = field ?? target;
         if (menu.isOpen && clicked !== menu.element && clicked !== menu.anchor) menu.close();
         // minimal mode: a click in a passkey field is the browser's, which shows its list over our menu
@@ -448,6 +533,8 @@ export default defineContentScript({
         // clicking the field while nothing typed matches brings every login back, and shows the
         // menu that opened hidden for having nothing saved
         if (menu.isOpen && !menu.isShowing && clicked === menu.anchor) filterMenu("", true);
+        // the browser filled the form as the page loaded, under a menu opened on focus before that
+        if (menu.isOpen && clicked === menu.anchor) offerBrowserFillHint();
         // clicking a field whose menu was dismissed asks for it again (minimal mode: its icon does)
         if (!minimal && field && (field === dismissed || dismissedGroup.has(field))) {
           dismiss(undefined);
@@ -501,8 +588,20 @@ export default defineContentScript({
       document,
       "input",
       (event) => {
+        // the browser filling a password it saved (a pick from its own list): it marks the fields
+        // filled right after this event
+        if (event.isTrusted && menu.isOpen) setTimeout(offerBrowserFillHint);
         // only the user's own typing: text the page sets itself must not probe which logins match
         const target = deepTarget(event);
+        if (
+          event.isTrusted &&
+          !(event as InputEvent).isComposing &&
+          target instanceof HTMLInputElement &&
+          target !== browserList &&
+          keepsListClosed(target)
+        ) {
+          readOnlyAfterTyping(target);
+        }
         if (!event.isTrusted || !menu.isOpen || target !== menu.anchor) return;
         const kind = fieldKind(target);
         if (filters(menu.anchor, kind)) {
@@ -517,6 +616,15 @@ export default defineContentScript({
         if (kind !== "new-password" && kind !== "one-time-code" && kind !== "card") return;
         dismiss(menu.anchor);
         menu.close();
+      },
+      { capture: true },
+    );
+    // an image drawn after its step's code field got focus (load doesn't bubble, but is captured)
+    ctx.addEventListener(
+      document,
+      "load",
+      (event) => {
+        if (event.target instanceof HTMLImageElement) lookAgainForSetup(false);
       },
       { capture: true },
     );
@@ -678,8 +786,11 @@ export default defineContentScript({
         case "menu-fill-email":
           fillChecked(message.nonce, sendResponse, (anchor) => {
             const result = fillEmail(message.origin, message.email, anchor);
-            dismissed = anchor;
-            menu.close();
+            // (one that did nothing leaves the menu up, to say so)
+            if (result === "filled") {
+              dismissed = anchor;
+              menu.close();
+            }
             return result;
           });
           return true;
@@ -700,8 +811,9 @@ export default defineContentScript({
         case "menu-fill":
           fillChecked(message.nonce, sendResponse, (anchor) => {
             const result = fillCredentials(message.origin, message.username, message.password, anchor);
-            // "needs-password": the background reads the password and asks again, menu still open
-            if (result !== "needs-password") {
+            // "needs-password": the background reads the password and asks again, menu still open. One
+            // that did nothing leaves it up too, to say so, and offer to report the page
+            if (result === "filled") {
               dismissed = anchor;
               menu.close();
             }

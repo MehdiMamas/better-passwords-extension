@@ -84,6 +84,8 @@ export default defineConfig({
         "idle",
         "activeTab",
         "scripting",
+        // "Report a problem with this field" when right-clicking one. No warning, in any browser.
+        "contextMenus",
         // while Hide My Email is on, sets icloud.com's Origin on our own requests to iCloud
         "declarativeNetRequestWithHostAccess",
         // Chromium: clears a copied password from the clipboard, from an offscreen document
@@ -98,8 +100,9 @@ export default defineConfig({
       host_permissions: FILL_MATCHES,
       // a self-hosted Bitwarden server on plain http, asked for (that server only) when signing in
       optional_host_permissions: ["http://*/*"],
-      // Firefox: clears a copied password, asked for on the first copy (src/clipboard.ts)
-      ...(browser === "firefox" ? { optional_permissions: ["clipboardWrite"] } : {}),
+      // privacy: turns the browser's own password manager off, asked for then (src/browser-passwords.ts).
+      // Firefox's clipboardWrite: clears a copied password, asked for on the first copy (src/clipboard.ts)
+      optional_permissions: ["privacy", ...(browser === "firefox" ? ["clipboardWrite"] : [])],
       // Chromium: reachable only at a per-session URL, so pages can't load (or probe for) the menu
       web_accessible_resources: [
         {
@@ -123,7 +126,8 @@ export default defineConfig({
                 // Mozilla's transmission rules include the local native password helper. Bitwarden
                 // gets the same two: the account's email and password hash, tokens and the
                 // encrypted vault (authentication), and saved logins' site addresses (browsing).
-                // The optional ones are Hide My Email's, asked for when it's turned on.
+                // The optional ones are Hide My Email's, asked for when it's turned on; websiteContent
+                // is also asked for when the user first reports a page (src/report/consent.ts).
                 data_collection_permissions: {
                   required: ["authenticationInfo", "browsingActivity"],
                   optional: ["personallyIdentifyingInfo", "websiteContent"],

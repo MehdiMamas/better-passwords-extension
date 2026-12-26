@@ -94,6 +94,7 @@ test("signs in on the setup page, with a two-step code, and fills from the inlin
   await chooseMasterPassword(setup);
   await expect(setup.getByRole("heading", { name: words("setup_modes_title") })).toBeVisible();
   await setup.getByRole("button", { name: words("continue") }).click();
+  await setup.getByRole("button", { name: words("not_now") }).click();
   await expect(setup.getByRole("heading", { name: words("setup_password_managers") })).toBeVisible();
   await expect(setup.getByText("Bitwarden is ready.")).toBeVisible();
   await expect(setup.getByText(server.email)).toBeVisible();
@@ -136,6 +137,7 @@ test("signs in to a self-hosted server, and again there once signed out", { tag:
   await chooseMasterPassword(setup);
   await expect(setup.getByText("Bitwarden is ready.")).toBeVisible();
   await setup.getByRole("button", { name: words("continue") }).click();
+  await setup.getByRole("button", { name: words("not_now") }).click();
   await expect(setup.getByRole("heading", { name: words("setup_password_managers") })).toBeVisible();
   expect(server.requests).toContain("POST /identity/connect/token");
 
@@ -177,6 +179,29 @@ test("asks on the page before saving a new login to Bitwarden", async ({ context
   await expect(card.getByText(words("save_password_title", { account: "Bitwarden" }))).toBeVisible();
   await expect(card.getByText("bw-new@example.com")).toBeVisible();
   await expect(card.getByText("localhost", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: words("save") }).click();
+  await expect(card.getByText(words("save_saved"))).toBeVisible();
+  await expect.poll(() => server.ciphers.length).toBe(2);
+});
+
+test("keeps asking on the page a sign-in redirects to after the card showed (#73)", async ({ context, siteUrl }) => {
+  const { server } = await signedIn(context, siteUrl);
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/signin.html?mode=redirect`);
+  await page.locator("#user").fill("bw-new@example.com");
+  await page.locator("#pass").fill("typed-pass");
+  await page.locator("#pass").press("Escape");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  // the in-between page leaves as soon as the card shows on it
+  await page.waitForURL(/welcome\.html$/);
+  await expect(page.getByText("Welcome!")).toBeVisible();
+
+  const card = await expect
+    .poll(() => page.frames().find((f) => f.url().includes("/save.html")) ?? null)
+    .not.toBeNull()
+    .then(() => page.frames().find((f) => f.url().includes("/save.html")));
+  if (!card) throw new Error("no card");
+  await expect(card.getByText(words("save_password_title", { account: "Bitwarden" }))).toBeVisible();
   await card.getByRole("button", { name: words("save") }).click();
   await expect(card.getByText(words("save_saved"))).toBeVisible();
   await expect.poll(() => server.ciphers.length).toBe(2);
@@ -242,6 +267,7 @@ test("opens the web vault from the account in the popup", async ({ context, site
   const popup = await context.newPage();
   await popup.goto(popupUrl);
   const opened = context.waitForEvent("page");
+  await popup.getByRole("button", { name: "Bitwarden" }).click();
   await popup.getByRole("button", { name: words("open_account", { account: "Bitwarden" }) }).click();
   // the popup's own tab is no website: the vault, with nothing searched for
   await expect.poll(async () => (await opened).url()).toBe("https://vault.bitwarden.com/#/vault");
@@ -265,7 +291,8 @@ test.describe("with the companion app", { tag: "@mac" }, () => {
     const { send, account } = await signedIn(context, siteUrl);
     const popup = await context.newPage();
     await popup.goto(popupUrl);
-    const touchId = popup.getByLabel(words("popup_touch_id_for_bitwarden"));
+    await popup.locator(`.dock-tile[data-account="${account}"]`).click();
+    const touchId = popup.getByLabel(words("popup_touch_id_unlock"));
     await expect(touchId).not.toBeChecked();
     await touchId.check();
     await expect.poll(touchIdSetting(send, account)).toBe(true);
@@ -318,13 +345,14 @@ test.describe("next to Apple Passwords", () => {
     await expect(menu.getByText("e2e-user")).toBeVisible();
     const popup = await context.newPage();
     await popup.goto(popupUrl);
-    await expect(popup.getByRole("button", { name: words("lock"), exact: true })).toHaveCount(2);
+    const tile = popup.locator('.dock-tile[data-account="apple"]');
+    await expect(tile).toHaveAccessibleName(words("apple_passwords"));
 
     // locked from somewhere else, with one account still unlocked
     await send({ type: "lock", account: "apple" });
     await expect(menu.getByText("e2e-user")).toHaveCount(0);
     await expect(menu.getByText("bw-alice")).toBeVisible();
-    await expect(popup.getByRole("button", { name: /Unlock Apple Passwords/ })).toBeVisible();
+    await expect(tile).toHaveAccessibleName(`${words("apple_passwords")} · ${words("locked")}`);
   });
 
   test("lists logins in the user's order, and saves new ones to the first unless told otherwise", async ({
@@ -382,6 +410,7 @@ test.describe("next to Apple Passwords", () => {
 
     const popup = await context.newPage();
     await popup.goto(popupUrl);
+    await popup.getByRole("button", { name: words("popup_settings") }).click();
     await expect(popup.getByLabel(words("save_new_logins_to"))).toHaveValue("apple");
   });
 
@@ -572,7 +601,7 @@ test.describe("signing in to Bitwarden with what another password manager keeps"
     await unlockApple(context);
     const popup = await context.newPage();
     await popup.goto(popupUrl);
-    await popup.getByRole("button", { name: /^Unlock Bitwarden/ }).click();
+    await popup.locator(`.dock-tile[data-account="${account}"]`).click();
     const list = popup.getByRole("listbox", { name: words("saved_in_password_managers") });
     await expect(list.getByRole("option").first()).toContainText(EMAIL);
     await list.getByRole("option").first().click();
@@ -585,4 +614,50 @@ test.describe("signing in to Bitwarden with what another password manager keeps"
       })
       .toBe("unlocked");
   });
+});
+
+// docs/adding-codes.md; the rest of it (reading QR codes, Apple Passwords) is add-code.spec.ts's
+test("adds a site's verification code to a login from the menu, and replaces one only after asking", async ({
+  context,
+  siteUrl,
+}) => {
+  const { server } = await signedIn(context, siteUrl);
+  const saved = () => server.ciphers.map((cipher) => cipher.login?.totp ?? null);
+  const page = await context.newPage();
+  const code = page.locator("#code");
+  const showSetup = (secret: string) =>
+    page.evaluate(
+      (uri) => (window as unknown as { showLink(uri: string): void }).showLink(uri),
+      `otpauth://totp/Acme:bw-alice?secret=${secret}&issuer=Acme`,
+    );
+  const codesFor = async (secret: string) => {
+    const now = Date.now();
+    return [await totp(secret, now), await totp(secret, now - 30_000)];
+  };
+  await page.goto(`${siteUrl}/two-factor-setup.html`);
+  expect(saved()).toEqual([null]);
+  await showSetup(SECRET);
+  await code.click();
+  await choose(await menuFrame(page), words("code_add"));
+  await expect(code).toHaveValue(/^\d{6}$/);
+  expect(await codesFor(SECRET)).toContain(await code.inputValue());
+  // saved by the time it's filled in, encrypted
+  const [first] = saved();
+  expect(first).toMatch(/^2\./);
+
+  // another setup on the site: the code already there may be the only way in
+  const other = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  await page.reload();
+  await showSetup(other);
+  await code.click();
+  const menu = await menuFrame(page);
+  await choose(menu, words("code_replace"));
+  await expect(menu.getByText(words("code_replace_ask", { username: "bw-alice" }))).toBeVisible();
+  expect(saved()).toEqual([first]);
+  await expect(code).toHaveValue("");
+  await choose(menu, words("code_replace_confirm"));
+  await expect(code).toHaveValue(/^\d{6}$/);
+  expect(await codesFor(other)).toContain(await code.inputValue());
+  expect(saved()).toHaveLength(1);
+  expect(saved()).not.toEqual([first]);
 });

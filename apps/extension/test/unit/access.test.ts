@@ -54,6 +54,12 @@ describe("what each caller may ask", () => {
     }
   });
 
+  it("reporting a page is the user's to do, in our own pages, never the inline menu's", () => {
+    for (const type of ["report-page", "report-preview", "report-news", "dismiss-fixed-report"] as const) {
+      expect(allowed(type)).toEqual(["popup", "page in a tab"]);
+    }
+  });
+
   it("whether you're signed out of iCloud is for our own pages, never the inline menu", () => {
     expect(allowed("icloud-signed-out")).toEqual(["popup", "page in a tab"]);
   });
@@ -74,6 +80,8 @@ describe("what each caller may ask", () => {
       "list-logins",
       "fill-from-menu",
       "generate-passwords",
+      "filled-password",
+      "copied",
       "email-suggestions",
       "verify-code",
     ] as const) {

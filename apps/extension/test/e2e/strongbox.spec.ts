@@ -81,6 +81,7 @@ test("adds the databases picked, and fills from the unlocked one", async ({ cont
   const setup = await addStrongbox(context);
   // the first password manager: how suggestions show comes first
   await setup.getByRole("button", { name: words("continue") }).click();
+  await setup.getByRole("button", { name: words("not_now") }).click();
   await expect(accountRow(setup, PERSONAL)).toContainText("Personal");
   await expect(accountRow(setup, WORK)).toContainText("Work");
 
@@ -123,7 +124,8 @@ test("offers to open the app when it isn't connected here, then carries on by it
   await expect(setup.getByRole("heading", { name: words("sb_choose_title") })).toBeVisible();
 });
 
-test("adds only what's picked, another database later, and removes one alone", async ({ context }) => {
+// Add Another offers Strongbox only on a Mac
+test("adds only what's picked, another database later, and removes one alone", { tag: "@mac" }, async ({ context }) => {
   const setup = await connectStrongbox(context);
   // two can be added: nothing is picked for the user
   const add = setup.getByRole("button", { name: words("sb_add"), exact: true });
@@ -131,6 +133,7 @@ test("adds only what's picked, another database later, and removes one alone", a
   await setup.getByRole("checkbox", { name: "Work" }).check();
   await add.click();
   await setup.getByRole("button", { name: words("continue") }).click();
+  await setup.getByRole("button", { name: words("not_now") }).click();
   await expect(accountRow(setup, WORK)).toBeVisible();
   await expect(accountRow(setup, PERSONAL)).toHaveCount(0);
 

@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(brak nazwy użytkownika)"
   },
+  "last_used": {
+    "message": "Ostatnio używane"
+  },
   "verification_code": {
     "message": "Kod weryfikacyjny"
   },
@@ -521,14 +524,20 @@
   "popup_account_passkeys_detail": {
     "message": "loguj się nimi i zapisuj nowe"
   },
-  "popup_addresses": {
-    "message": "Adresy"
-  },
-  "popup_addresses_detail": {
-    "message": "pokaż ikonę zamiast listy przeglądarki"
-  },
   "popup_suggestions": {
     "message": "Sugestie"
+  },
+  "popup_settings": {
+    "message": "Ustawienia"
+  },
+  "popup_what_to_suggest": {
+    "message": "Co sugerować"
+  },
+  "popup_browser_suggestions": {
+    "message": "Sugestie przeglądarki"
+  },
+  "popup_passkeys_addresses": {
+    "message": "Klucze dostępu i adresy"
   },
   "popup_saved_passwords": {
     "message": "Zapisane hasła"
@@ -645,17 +654,6 @@
   "popup_touch_id_unlock_first": {
     "message": "odblokuj Bitwarden, aby włączyć"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID dla $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID dla Bitwarden"
-  },
   "popup_open_companion": {
     "message": "Otwórz aplikację…"
   },
@@ -707,6 +705,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "Dodaj kod weryfikacyjny"
+  },
+  "code_add_link": {
+    "message": "Dodaj kod weryfikacyjny…"
+  },
+  "code_add_in": {
+    "message": "Dodaj w $ACCOUNT$…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "Nowe dane logowania w $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "Dodawanie…"
+  },
+  "code_added_in": {
+    "message": "Dodano w $ACCOUNT$?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "Wypełnij kod"
+  },
+  "code_open_again": {
+    "message": "Otwórz $ACCOUNT$ ponownie",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "Kopiuj klucz konfiguracji"
+  },
+  "code_copy_again": {
+    "message": "Kopiuj klucz konfiguracji ponownie"
+  },
+  "code_paste_in": {
+    "message": "Do wklejenia w $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "Usuń kod w $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ ma już kod",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "Zastąp kod weryfikacyjny…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ ma już kod. Zastąpienia nie można cofnąć.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "Zastąp"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$ wymaga hasła głównego w $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "Odblokuj $ACCOUNT$, aby dodać kod",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "Odblokuj ponownie, aby zobaczyć nowe kody"
+  },
+  "code_setup_key": {
+    "message": "Klucz konfiguracji"
+  },
+  "code_paste_hint": {
+    "message": "Skopiuj klucz konfiguracji, który $SITE$ pokazuje przy kodzie QR, i wklej go tutaj.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "To nie jest klucz konfiguracji."
+  },
+  "code_no_field": {
+    "message": "Na tej stronie nie ma pola na kod weryfikacyjny."
   },
   "this_site": {
     "message": "tej witryny"
@@ -1453,6 +1578,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "Wszystkie konta"
+  },
+  "save_all_title": {
+    "message": "Zapisać na wszystkich kontach?"
+  },
+  "save_all_partly": {
+    "message": "Nie zapisano na wszystkich kontach"
+  },
+  "save_to_all": {
+    "message": "Zapisz na wszystkich"
+  },
+  "save_to_unlocked": {
+    "message": "Zapisz tylko na odblokowanych"
+  },
+  "save_row_new": {
+    "message": "Jeszcze nie zapisano"
+  },
+  "save_row_changed": {
+    "message": "Nowe hasło"
+  },
+  "save_row_there": {
+    "message": "Zawiera te dane logowania"
+  },
+  "save_row_same": {
+    "message": "Już zapisano"
+  },
+  "save_row_unavailable": {
+    "message": "Niedostępne w tej przeglądarce"
+  },
+  "save_row_saving": {
+    "message": "Zapisywanie…"
+  },
+  "save_row_asking": {
+    "message": "Czeka na Twoje potwierdzenie"
+  },
+  "save_row_updated": {
+    "message": "Uaktualniono"
+  },
+  "save_row_sent": {
+    "message": "Wysłano do $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "Nie udało się zapisać"
+  },
   "save_may_have_card": {
     "message": "Konto $ACCOUNT$ jest zablokowane i może już zawierać tę kartę.",
     "placeholders": {
@@ -1546,6 +1721,151 @@
   "report_github": {
     "message": "zgłoś to na GitHubie"
   },
+  "report_page": {
+    "message": "Zgłoś tę stronę"
+  },
+  "report_want_reply": {
+    "message": "Chcesz otrzymać odpowiedź? $EMAIL$ lub $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "Co nie działa na $SITE$?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "Nie pojawiają się sugestie"
+  },
+  "report_wrong_suggestions": {
+    "message": "Sugestie są nieprawidłowe"
+  },
+  "report_wrong_fill": {
+    "message": "Wypełniane są niewłaściwe pola"
+  },
+  "report_no_fill": {
+    "message": "Wybranie sugestii niczego nie wypełnia"
+  },
+  "report_covered": {
+    "message": "Sugestie przeglądarki przeszkadzają"
+  },
+  "report_not_saved": {
+    "message": "Nie ma propozycji zapisania"
+  },
+  "report_another_problem": {
+    "message": "Coś innego"
+  },
+  "report_note_optional": {
+    "message": "Chcesz coś dodać? Nigdy nie wpisuj haseł."
+  },
+  "report_note_required": {
+    "message": "Co jest nie tak? Nigdy nie wpisuj haseł."
+  },
+  "report_send_title": {
+    "message": "Co chcesz wysłać?"
+  },
+  "report_with_page": {
+    "message": "Dołącz formularz"
+  },
+  "report_with_page_detail": {
+    "message": "Szybsza naprawa"
+  },
+  "report_without_page": {
+    "message": "Tylko notatka"
+  },
+  "report_without_page_detail": {
+    "message": "Wolniejsza naprawa"
+  },
+  "report_value_left_out": {
+    "message": "Bez wartości"
+  },
+  "report_username": {
+    "message": "Nazwa użytkownika"
+  },
+  "report_no_form": {
+    "message": "Brak formularza na tej stronie"
+  },
+  "report_never_sent": {
+    "message": "Dane wpisane na stronie nie są dołączane."
+  },
+  "report_browser_asks": {
+    "message": "Przeglądarka poprosi o zgodę."
+  },
+  "report_thanks_title": {
+    "message": "Wysłano. Dziękujemy!"
+  },
+  "report_thanks": {
+    "message": "Pomagasz naprawić $SITE$ dla wszystkich.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "Wysłano"
+  },
+  "report_step_sent_when": {
+    "message": "Przed chwilą"
+  },
+  "report_step_checked": {
+    "message": "Sprawdzenie"
+  },
+  "report_step_checked_when": {
+    "message": "W ciągu jednego dnia"
+  },
+  "report_step_fixed": {
+    "message": "Poprawka w aktualizacji"
+  },
+  "report_step_fixed_when": {
+    "message": "Zwykle w ciągu 3 dni"
+  },
+  "report_will_tell": {
+    "message": "Zobaczysz tu, gdy to naprawimy."
+  },
+  "report_offer": {
+    "message": "Coś tu nie działa?"
+  },
+  "report_waiting": {
+    "message": "Zgłoszono: $DATE$. Zobaczysz tu, gdy to naprawimy.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "Na tej stronie nic nie wypełniono."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$: naprawione",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "To Twoje zgłoszenie, a ta wersja rozwiązuje problem. Dziękujemy!"
+  },
+  "report_field": {
+    "message": "Zgłoś problem z tym polem"
+  },
+  "send": {
+    "message": "Wyślij"
+  },
+  "report_failed": {
+    "message": "Nie udało się wysłać zgłoszenia."
+  },
   "saved_in_password_managers": {
     "message": "Zapisane w Twoich menedżerach haseł"
   },
@@ -1586,6 +1906,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Nie sugeruj więcej aplikacji Better Passwords"
+  },
+  "bp_title": {
+    "message": "Wyłączyć menedżer haseł przeglądarki?"
+  },
+  "bp_lead": {
+    "message": "Dzięki temu nie będzie też zapisywać ani podpowiadać haseł."
+  },
+  "bp_turn_off": {
+    "message": "Wyłącz"
+  },
+  "bp_off": {
+    "message": "Menedżer haseł przeglądarki jest wyłączony"
+  },
+  "bp_off_saved": {
+    "message": "Może nadal wypełniać hasła już w nim zapisane, dopóki ich tam nie usuniesz. Najpierw przenieś te, których potrzebujesz."
+  },
+  "bp_show_saved": {
+    "message": "Pokaż zapisane hasła"
+  },
+  "bp_off_undo": {
+    "message": "Możesz włączyć go ponownie z paska narzędzi."
+  },
+  "bp_refused": {
+    "message": "Przeglądarka nie pozwala rozszerzeniom tego zmieniać. Możesz wyłączyć go w jej ustawieniach."
+  },
+  "bp_open_settings": {
+    "message": "Otwórz ustawienia przeglądarki"
+  },
+  "bp_turn_off_manager": {
+    "message": "Wyłącz menedżer haseł przeglądarki"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "nie będzie zapisywać ani podpowiadać haseł"
+  },
+  "bp_dont_offer": {
+    "message": "Nie proponuj więcej wyłączenia menedżera haseł przeglądarki"
   },
   "pitch_skip_step": {
     "message": "Pomiń ten krok następnym razem"
@@ -1662,6 +2018,15 @@
   },
   "error_code_gone": {
     "message": "Ten kod weryfikacyjny nie jest już zapisany."
+  },
+  "error_login_has_code": {
+    "message": "Te dane logowania mają teraz inny kod."
+  },
+  "error_setup_gone": {
+    "message": "Ta konfiguracja wygasła. Odśwież stronę i spróbuj ponownie."
+  },
+  "error_copy": {
+    "message": "Nie udało się skopiować. Spróbuj ponownie."
   },
   "error_card_gone": {
     "message": "Ta karta nie jest już zapisana."

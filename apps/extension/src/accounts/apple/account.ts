@@ -100,6 +100,8 @@ export class AppleAccount implements Account {
     // macOS asks before the helper saves anything
     saving: {
       asksFirst: true,
+      // reading a password takes Touch ID; macOS skips one that's saved already
+      comparesPasswords: false,
       change: (login) => this.#saveChange(login),
       save: (login, tab) => this.#save(login, tab),
     },
@@ -116,6 +118,17 @@ export class AppleAccount implements Account {
     onChanged: (listener) => {
       this.#codeListeners.add(listener);
       return () => this.#codeListeners.delete(listener);
+    },
+    adding: {
+      kind: "in-app",
+      // Windows' helper says it can too, but that hasn't been tried
+      available: async () => {
+        if (await this.deps.windows?.()) return false;
+        return (await this.#session.connect()).canAddOneTimeCode;
+      },
+      open: async (uri, hostname) => (await this.#session.connect()).addOneTimeCode(uri, hostname),
+      // a running helper doesn't notice a code added to a login it knew (docs/protocol.md)
+      listedAfterUnlock: true,
     },
   };
   readonly #session: Session;

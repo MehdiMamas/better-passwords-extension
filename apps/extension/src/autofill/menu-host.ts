@@ -16,6 +16,8 @@ import { isMenuGenuinelyVisible, TopLayerBelow, VisibilityWatch } from "./visibi
 const WIDTH = 300;
 const GAP = 4;
 const MAX_HEIGHT = 320;
+/** The least it shrinks to where there's little room: about a login. */
+const MIN_HEIGHT = 48;
 /** How long the menu must have been visible, without a break, before it may fill anything. */
 const STEADY_MS = 300;
 
@@ -64,6 +66,11 @@ export interface AnchorBox {
   hidden?: boolean;
 }
 
+/** The height there is for a menu from `edge` (its side at the field) to the window's edge. */
+function roomAt({ edge, above }: { edge: number; above: boolean }): number {
+  return (above ? edge : window.innerHeight - edge) - GAP;
+}
+
 /** What a menu is drawn for. */
 export interface MenuAnchor {
   /** Where its field is now; undefined once the field is gone, which closes the menu. */
@@ -97,6 +104,8 @@ export class MenuHost {
   #focusWhenShown = false;
   /** Whether the menu sits above its field. */
   #above = false;
+  /** Where the menu was last placed, and for what height, which it keeps while the user is in it. */
+  #spot: { left: number; width: number; edge: number; above: boolean; wanted: number } | undefined;
   /** The page's top-layer elements below the menu (see TopLayerBelow). */
   readonly #below = new TopLayerBelow();
   /** Stops watching the page's modal dialog or popover the menu is in, if it's in one. */
@@ -211,7 +220,12 @@ export class MenuHost {
     this.position();
   }
 
-  /** Places the menu under the field, or above it when there is no room below. */
+  /**
+   * Places the menu under the field, or above it when there is more room there. A menu too tall for
+   * either side is cut down to the room there is, and its list scrolls: past the window's edge its
+   * last items would be out of reach, and a menu partly out of sight fills nothing (see
+   * isMenuGenuinelyVisible).
+   */
   position(): void {
     const session = this.#session;
     if (!session) return;
@@ -220,20 +234,31 @@ export class MenuHost {
       this.#lose(session);
       return;
     }
-    this.#placedFor = this.#placement(box);
     this.#anchorHidden = box.hidden ?? false;
-    const width = Math.min(Math.max(box.width, WIDTH), window.innerWidth - 2 * GAP);
-    const left = Math.min(Math.max(GAP, box.left), window.innerWidth - width - GAP);
-    const below = box.top + box.height + GAP;
-    const above = box.top - GAP - this.#height;
-    const fitsAbove = above >= GAP;
-    const isAbove = below + this.#height > window.innerHeight && fitsAbove;
-    const top = isAbove ? above : below;
+    // The user is in the menu: it stays where it is. A press there moves the focus out of the
+    // field, which some fields answer by changing size (Google's sign-in grows a pixel): a menu
+    // following it would move just as the choice is checked, and a menu that moved isn't trusted
+    // yet (see VisibilityWatch). Nor can a page move the menu under the pointer meanwhile. Its
+    // field's place isn't noted, so the menu catches up once the user is back on the page.
+    // One that grew past the room there (the logins, after unlocking in it) is placed anew.
+    const wanted = this.#height;
+    const spot = this.#inMenu() ? this.#spot : undefined;
+    const kept = spot && (spot.wanted === wanted || wanted <= roomAt(spot)) ? spot : undefined;
+    if (!kept) this.#placedFor = this.#placement(box);
+    const width = kept?.width ?? Math.min(Math.max(box.width, WIDTH), window.innerWidth - 2 * GAP);
+    const left = kept?.left ?? Math.min(Math.max(GAP, box.left), window.innerWidth - width - GAP);
+    const under = { edge: box.top + box.height + GAP, above: false };
+    const over = { edge: box.top - GAP, above: true };
+    const { edge, above: isAbove } = kept ?? (wanted > roomAt(under) && roomAt(over) > roomAt(under) ? over : under);
+    const height = Math.min(wanted, Math.max(MIN_HEIGHT, roomAt({ edge, above: isAbove })));
+    // above its field, it keeps its bottom edge there as its height changes
+    const top = isAbove ? edge - height : edge;
+    this.#spot = { left, width, edge, above: isAbove, wanted };
     this.#applyStyle({
       left: `${left}px`,
       top: `${top}px`,
       width: `${width}px`,
-      height: `${this.#height}px`,
+      height: `${height}px`,
       visibility: this.#showing ? "visible" : "hidden",
     });
     if (isAbove !== this.#above) {
@@ -241,6 +266,11 @@ export class MenuHost {
       session.placed(isAbove);
     }
     if (this.#focusWhenShown && this.#showing) this.focus();
+  }
+
+  /** Whether the menu's frame has the focus: the user pressed in it, or went into it with the keys. */
+  #inMenu(): boolean {
+    return this.#host.ownerDocument.activeElement === this.#host;
   }
 
   /** Moves focus into the menu, now or once it shows. */
@@ -278,6 +308,7 @@ export class MenuHost {
     this.#anchorHidden = false;
     this.#focusWhenShown = false;
     this.#above = false;
+    this.#spot = undefined;
     if (this.#host.matches(":popover-open")) this.#host.hidePopover();
     this.#frame = undefined;
     this.#shadow.replaceChildren();

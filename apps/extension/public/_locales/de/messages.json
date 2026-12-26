@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(kein Benutzername)"
   },
+  "last_used": {
+    "message": "Zuletzt verwendet"
+  },
   "verification_code": {
     "message": "Bestätigungscode"
   },
@@ -489,14 +492,20 @@
   "popup_account_passkeys_detail": {
     "message": "damit anmelden und neue speichern"
   },
-  "popup_addresses": {
-    "message": "Adressen"
-  },
-  "popup_addresses_detail": {
-    "message": "ein Symbol statt der Liste des Browsers anzeigen"
-  },
   "popup_suggestions": {
     "message": "Vorschläge"
+  },
+  "popup_settings": {
+    "message": "Einstellungen"
+  },
+  "popup_what_to_suggest": {
+    "message": "Was vorgeschlagen wird"
+  },
+  "popup_browser_suggestions": {
+    "message": "Vorschläge des Browsers"
+  },
+  "popup_passkeys_addresses": {
+    "message": "Passkeys und Adressen"
   },
   "popup_saved_passwords": {
     "message": "Gespeicherte Passwörter"
@@ -597,17 +606,6 @@
   "popup_touch_id_unlock_first": {
     "message": "entsperre Bitwarden zum Aktivieren"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID für $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID für Bitwarden"
-  },
   "popup_open_companion": {
     "message": "App öffnen …"
   },
@@ -643,6 +641,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "Bestätigungscode hinzufügen"
+  },
+  "code_add_link": {
+    "message": "Bestätigungscode hinzufügen …"
+  },
+  "code_add_in": {
+    "message": "In $ACCOUNT$ hinzufügen …",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "Neuer Login in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "Wird hinzugefügt …"
+  },
+  "code_added_in": {
+    "message": "In $ACCOUNT$ hinzugefügt?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "Code ausfüllen"
+  },
+  "code_open_again": {
+    "message": "$ACCOUNT$ erneut öffnen",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "Einrichtungsschlüssel kopieren"
+  },
+  "code_copy_again": {
+    "message": "Einrichtungsschlüssel erneut kopieren"
+  },
+  "code_paste_in": {
+    "message": "Zum Einsetzen in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "Code in $ACCOUNT$ entfernen",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ hat schon einen Code",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "Bestätigungscode ersetzen …"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ hat schon einen Code. Das Ersetzen lässt sich nicht rückgängig machen.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "Ersetzen"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$ erfordert dein Master-Passwort in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "$ACCOUNT$ entsperren, um einen Code hinzuzufügen",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "Für neue Codes erneut entsperren"
+  },
+  "code_setup_key": {
+    "message": "Einrichtungsschlüssel"
+  },
+  "code_paste_hint": {
+    "message": "Kopiere den Einrichtungsschlüssel, den $SITE$ beim QR-Code anzeigt, und setze ihn hier ein.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "Das ist kein Einrichtungsschlüssel."
+  },
+  "code_no_field": {
+    "message": "Auf dieser Seite gibt es kein Feld für einen Bestätigungscode."
   },
   "this_site": {
     "message": "diese Website"
@@ -1389,6 +1514,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "Alle Accounts"
+  },
+  "save_all_title": {
+    "message": "In allen Accounts speichern?"
+  },
+  "save_all_partly": {
+    "message": "Nicht in allen Accounts gespeichert"
+  },
+  "save_to_all": {
+    "message": "In allen speichern"
+  },
+  "save_to_unlocked": {
+    "message": "Nur in entsperrten speichern"
+  },
+  "save_row_new": {
+    "message": "Noch nicht gespeichert"
+  },
+  "save_row_changed": {
+    "message": "Neues Passwort"
+  },
+  "save_row_there": {
+    "message": "Enthält diesen Login"
+  },
+  "save_row_same": {
+    "message": "Schon gespeichert"
+  },
+  "save_row_unavailable": {
+    "message": "In diesem Browser nicht verfügbar"
+  },
+  "save_row_saving": {
+    "message": "Wird gespeichert …"
+  },
+  "save_row_asking": {
+    "message": "Wartet auf deine Bestätigung"
+  },
+  "save_row_updated": {
+    "message": "Aktualisiert"
+  },
+  "save_row_sent": {
+    "message": "An $ACCOUNT$ gesendet",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "Speichern fehlgeschlagen"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ ist gesperrt und enthält diese Karte vielleicht schon.",
     "placeholders": {
@@ -1482,6 +1657,151 @@
   "report_github": {
     "message": "melde es auf GitHub"
   },
+  "report_page": {
+    "message": "Melde diese Seite"
+  },
+  "report_want_reply": {
+    "message": "Möchtest du eine Antwort? $EMAIL$ oder $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "Was stimmt auf $SITE$ nicht?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "Es erscheinen keine Vorschläge"
+  },
+  "report_wrong_suggestions": {
+    "message": "Die Vorschläge sind falsch"
+  },
+  "report_wrong_fill": {
+    "message": "Es werden die falschen Felder ausgefüllt"
+  },
+  "report_no_fill": {
+    "message": "Ein gewählter Vorschlag füllt nichts aus"
+  },
+  "report_covered": {
+    "message": "Die Vorschläge des Browsers sind im Weg"
+  },
+  "report_not_saved": {
+    "message": "Sichern wird nicht angeboten"
+  },
+  "report_another_problem": {
+    "message": "Etwas anderes"
+  },
+  "report_note_optional": {
+    "message": "Noch etwas hinzuzufügen? Gib niemals Passwörter ein."
+  },
+  "report_note_required": {
+    "message": "Was ist falsch? Gib niemals Passwörter ein."
+  },
+  "report_send_title": {
+    "message": "Was möchtest du senden?"
+  },
+  "report_with_page": {
+    "message": "Mit Formular"
+  },
+  "report_with_page_detail": {
+    "message": "Schneller behoben"
+  },
+  "report_without_page": {
+    "message": "Nur Notiz"
+  },
+  "report_without_page_detail": {
+    "message": "Langsamer behoben"
+  },
+  "report_value_left_out": {
+    "message": "Nicht enthalten"
+  },
+  "report_username": {
+    "message": "Benutzername"
+  },
+  "report_no_form": {
+    "message": "Kein Formular auf dieser Seite"
+  },
+  "report_never_sent": {
+    "message": "Deine Eingaben auf der Seite sind nicht enthalten."
+  },
+  "report_browser_asks": {
+    "message": "Dein Browser fragt nach der Erlaubnis."
+  },
+  "report_thanks_title": {
+    "message": "Gesendet. Danke!"
+  },
+  "report_thanks": {
+    "message": "Du hilfst, $SITE$ für alle zu verbessern.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "Gesendet"
+  },
+  "report_step_sent_when": {
+    "message": "Gerade eben"
+  },
+  "report_step_checked": {
+    "message": "Angesehen"
+  },
+  "report_step_checked_when": {
+    "message": "Innerhalb eines Tages"
+  },
+  "report_step_fixed": {
+    "message": "Per Update behoben"
+  },
+  "report_step_fixed_when": {
+    "message": "Meist innerhalb von 3 Tagen"
+  },
+  "report_will_tell": {
+    "message": "Sobald es behoben ist, siehst du es hier."
+  },
+  "report_offer": {
+    "message": "Funktioniert hier etwas nicht?"
+  },
+  "report_waiting": {
+    "message": "Gemeldet am $DATE$. Sobald es behoben ist, siehst du es hier.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "Auf dieser Seite wurde nichts ausgefüllt."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ ist behoben",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "Du hast es gemeldet, und diese Version behebt es. Danke!"
+  },
+  "report_field": {
+    "message": "Problem mit diesem Feld melden"
+  },
+  "send": {
+    "message": "Senden"
+  },
+  "report_failed": {
+    "message": "Die Meldung konnte nicht gesendet werden."
+  },
   "saved_in_password_managers": {
     "message": "In deinen Passwortmanagern gespeichert"
   },
@@ -1522,6 +1842,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Die Better Passwords-App nicht mehr vorschlagen"
+  },
+  "bp_title": {
+    "message": "Passwortmanager des Browsers ausschalten?"
+  },
+  "bp_lead": {
+    "message": "Damit er nicht auch noch Passwörter speichert oder vorschlägt."
+  },
+  "bp_turn_off": {
+    "message": "Ausschalten"
+  },
+  "bp_off": {
+    "message": "Der Passwortmanager deines Browsers ist aus"
+  },
+  "bp_off_saved": {
+    "message": "Bereits gespeicherte Passwörter füllt er eventuell weiter aus, bis du sie dort löschst. Übertrage vorher die, die du brauchst."
+  },
+  "bp_show_saved": {
+    "message": "Gespeicherte Passwörter anzeigen"
+  },
+  "bp_off_undo": {
+    "message": "Du kannst ihn über die Symbolleiste wieder einschalten."
+  },
+  "bp_refused": {
+    "message": "Dein Browser lässt Erweiterungen das nicht ändern. Du kannst ihn in den Einstellungen des Browsers ausschalten."
+  },
+  "bp_open_settings": {
+    "message": "Browsereinstellungen öffnen"
+  },
+  "bp_turn_off_manager": {
+    "message": "Passwortmanager des Browsers ausschalten"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "speichert keine Passwörter und schlägt keine vor"
+  },
+  "bp_dont_offer": {
+    "message": "Das Ausschalten des Browser-Passwortmanagers nicht mehr anbieten"
   },
   "pitch_skip_step": {
     "message": "Diesen Schritt nächstes Mal überspringen"
@@ -1598,6 +1954,15 @@
   },
   "error_code_gone": {
     "message": "Dieser Bestätigungscode ist nicht mehr gespeichert."
+  },
+  "error_login_has_code": {
+    "message": "Dieser Login hat jetzt einen anderen Code."
+  },
+  "error_setup_gone": {
+    "message": "Diese Einrichtung ist abgelaufen. Lade die Seite neu und versuche es erneut."
+  },
+  "error_copy": {
+    "message": "Kopieren nicht möglich. Versuche es erneut."
   },
   "error_card_gone": {
     "message": "Diese Karte ist nicht mehr gespeichert."

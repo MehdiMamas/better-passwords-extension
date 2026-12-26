@@ -126,6 +126,9 @@
     "message": "(no username)",
     "description": "Shown instead of a login's username when it has none."
   },
+  "last_used": {
+    "message": "Last used"
+  },
   "verification_code": {
     "message": "Verification Code",
     "description": "A row offering a saved two-factor code."
@@ -528,16 +531,25 @@
   "popup_account_passkeys_detail": {
     "message": "sign in with them and save new ones"
   },
-  "popup_addresses": {
-    "message": "Addresses",
-    "description": "A setting: what shows in email fields where the browser would list saved addresses."
-  },
-  "popup_addresses_detail": {
-    "message": "show an icon instead of the browser's list"
-  },
   "popup_suggestions": {
     "message": "Suggestions",
     "description": "Heading over the settings of what the extension suggests."
+  },
+  "popup_settings": {
+    "message": "Settings",
+    "description": "The popup's settings: the button that opens them, and their page's title."
+  },
+  "popup_what_to_suggest": {
+    "message": "What to suggest",
+    "description": "In settings: opens the page with a switch for each thing the extension suggests (saved passwords, codes, cards…), and that page's title."
+  },
+  "popup_browser_suggestions": {
+    "message": "Browser's own suggestions",
+    "description": "In settings: opens the page about what the browser itself suggests over our suggestions (its lists of passkeys and addresses, its password manager), and that page's title."
+  },
+  "popup_passkeys_addresses": {
+    "message": "Passkeys and addresses",
+    "description": "A switch: in passkey and address fields, an icon is shown instead of the browser's own list."
   },
   "popup_saved_passwords": {
     "message": "Saved passwords",
@@ -651,18 +663,6 @@
   "popup_touch_id_unlock_first": {
     "message": "unlock Bitwarden to turn it on"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID for $NAME$",
-    "description": "$NAME$: a Bitwarden account's email address.",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID for Bitwarden"
-  },
   "popup_open_companion": {
     "message": "Open App…"
   },
@@ -700,6 +700,141 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "Add Verification Code",
+    "description": "Saves a site's two-factor setup in a login, so the password manager gives its codes."
+  },
+  "code_add_link": {
+    "message": "Add a Verification Code…"
+  },
+  "code_add_in": {
+    "message": "Add in $ACCOUNT$…",
+    "description": "$ACCOUNT$: a password manager's app, which opens to add the verification code.",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "New Login in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "Adding…"
+  },
+  "code_added_in": {
+    "message": "Added in $ACCOUNT$?",
+    "description": "Asked after the user added a verification code in another app, which can't tell us.",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "Fill Code"
+  },
+  "code_open_again": {
+    "message": "Open $ACCOUNT$ Again",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "Copy Setup Key"
+  },
+  "code_copy_again": {
+    "message": "Copy Setup Key Again"
+  },
+  "code_paste_in": {
+    "message": "To paste in $ACCOUNT$",
+    "description": "Under \"Copy Setup Key\".",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "Remove Code in $ACCOUNT$",
+    "description": "Opens the password manager's app, where the old code must be removed before adding a new one.",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ already has a code",
+    "description": "$USERNAME$: the saved login's username.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "Replace Verification Code…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ already has a code. Replacing it can't be undone.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "Replace"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$ needs your master password in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "Unlock $ACCOUNT$ to Add a Code",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "Unlock Again to See New Codes",
+    "description": "Apple Passwords lists a code just added only after it's locked and unlocked."
+  },
+  "code_setup_key": {
+    "message": "Setup key",
+    "description": "The key a site shows next to its QR code, for typing into an authenticator app."
+  },
+  "code_paste_hint": {
+    "message": "Copy the setup key $SITE$ shows near its QR code, and paste it here.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "That isn't a setup key."
+  },
+  "code_no_field": {
+    "message": "No verification code field on this page."
   },
   "this_site": {
     "message": "this site",
@@ -1491,6 +1626,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "All accounts"
+  },
+  "save_all_title": {
+    "message": "Save to All Accounts?"
+  },
+  "save_all_partly": {
+    "message": "Not Saved to All Accounts"
+  },
+  "save_to_all": {
+    "message": "Save to All"
+  },
+  "save_to_unlocked": {
+    "message": "Save to Unlocked Only"
+  },
+  "save_row_new": {
+    "message": "Not saved yet"
+  },
+  "save_row_changed": {
+    "message": "New password"
+  },
+  "save_row_there": {
+    "message": "Has this login"
+  },
+  "save_row_same": {
+    "message": "Already saved"
+  },
+  "save_row_unavailable": {
+    "message": "Not available in this browser"
+  },
+  "save_row_saving": {
+    "message": "Saving…"
+  },
+  "save_row_asking": {
+    "message": "Waiting for you to confirm"
+  },
+  "save_row_updated": {
+    "message": "Updated"
+  },
+  "save_row_sent": {
+    "message": "Sent to $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "Couldn't save"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ is locked and may already have this card.",
     "placeholders": {
@@ -1587,6 +1772,184 @@
   "report_github": {
     "message": "report it on GitHub"
   },
+  "report_page": {
+    "message": "Report this page"
+  },
+  "report_want_reply": {
+    "message": "Want a reply? $EMAIL$ or $GITHUB$.",
+    "description": "Under the screen for reporting a page: a report gets no answer, these do. The same links as in report_problem.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "What's wrong on $SITE$?",
+    "description": "Above a list of what may be wrong. $SITE$: a website, as in \"example.com\".",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "No suggestions appear"
+  },
+  "report_wrong_suggestions": {
+    "message": "The suggestions are wrong"
+  },
+  "report_wrong_fill": {
+    "message": "It fills the wrong fields"
+  },
+  "report_no_fill": {
+    "message": "Choosing a suggestion fills nothing",
+    "description": "Picking one of the extension's suggestions leaves the page's fields empty."
+  },
+  "report_covered": {
+    "message": "The browser's own suggestions are in the way",
+    "description": "The browser's own list of suggestions covers the extension's."
+  },
+  "report_not_saved": {
+    "message": "It doesn't offer to save",
+    "description": "The extension doesn't offer to save a new login."
+  },
+  "report_another_problem": {
+    "message": "Something else",
+    "description": "The last choice in the list of what's wrong: the user describes it in the note."
+  },
+  "report_note_optional": {
+    "message": "Anything to add? Never include passwords.",
+    "description": "Placeholder of the box for a note under the list of what's wrong."
+  },
+  "report_note_required": {
+    "message": "What's wrong? Never include passwords.",
+    "description": "The same box's placeholder when \"Something else\" is chosen: then a note is needed."
+  },
+  "report_send_title": {
+    "message": "What do you want to send?",
+    "description": "Above two cards: what a report sends."
+  },
+  "report_with_page": {
+    "message": "Include the form",
+    "description": "A card's name: the report includes a copy of the page's form. Short: about 20 characters."
+  },
+  "report_with_page_detail": {
+    "message": "Faster to fix",
+    "description": "Under report_with_page."
+  },
+  "report_without_page": {
+    "message": "Note only",
+    "description": "The other card's name: only what the user wrote. Short: about 20 characters."
+  },
+  "report_without_page_detail": {
+    "message": "Slower to fix",
+    "description": "Under report_without_page."
+  },
+  "report_value_left_out": {
+    "message": "Not included",
+    "description": "In a small drawing of the page's form, inside each field: what's typed there isn't sent. Very short."
+  },
+  "report_username": {
+    "message": "Username",
+    "description": "In a small drawing of a sign-in form, above its first field."
+  },
+  "report_no_form": {
+    "message": "No form on this page",
+    "description": "In place of the drawing, when the page has no form."
+  },
+  "report_never_sent": {
+    "message": "What you typed on the page is not included.",
+    "description": "Under the cards, next to a shield."
+  },
+  "report_browser_asks": {
+    "message": "Your browser will ask for permission.",
+    "description": "Under the cards, before Firefox shows its own prompt."
+  },
+  "report_thanks_title": {
+    "message": "Sent. Thank you!",
+    "description": "Large, once the report is sent, under an animated ring."
+  },
+  "report_thanks": {
+    "message": "You're helping fix $SITE$ for everyone.",
+    "description": "Under report_thanks_title.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "Sent",
+    "description": "The first of three steps a report goes through."
+  },
+  "report_step_sent_when": {
+    "message": "Just now",
+    "description": "Next to report_step_sent."
+  },
+  "report_step_checked": {
+    "message": "Looked into",
+    "description": "The second step: someone looks into it."
+  },
+  "report_step_checked_when": {
+    "message": "Within a day",
+    "description": "Next to report_step_checked."
+  },
+  "report_step_fixed": {
+    "message": "Fixed in an update",
+    "description": "The last step: an update of the extension fixes the page."
+  },
+  "report_step_fixed_when": {
+    "message": "Usually within 3 days",
+    "description": "Next to report_step_fixed."
+  },
+  "report_will_tell": {
+    "message": "You'll see it here when it's fixed.",
+    "description": "Under the steps. \"Here\" is the extension's popup."
+  },
+  "report_offer": {
+    "message": "Something not working here?",
+    "description": "In the popup on a website, above \"Report this page\"."
+  },
+  "report_waiting": {
+    "message": "Reported on $DATE$. You'll see it here when it's fixed.",
+    "description": "Under report_offer, on a site the user reported. $DATE$: \"December 21\".",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "Nothing was filled on this page.",
+    "description": "At the top of the popup when the last fill on the page did nothing, next to \"Report this page\"."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ is fixed",
+    "description": "At the top of the popup after an update that fixes a page the user reported.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "You reported it, and this version fixes it. Thank you!",
+    "description": "Under report_fixed_title."
+  },
+  "report_field": {
+    "message": "Report a problem with this field",
+    "description": "In the browser's menu when right-clicking a field, next to the extension's icon."
+  },
+  "send": {
+    "message": "Send"
+  },
+  "report_failed": {
+    "message": "Couldn't send the report."
+  },
   "saved_in_password_managers": {
     "message": "Saved in your password managers",
     "description": "A list of suggestions, for screen readers."
@@ -1632,6 +1995,48 @@
   },
   "pitch_dont_suggest": {
     "message": "Don't suggest the Better Passwords app again"
+  },
+  "bp_title": {
+    "message": "Turn Off Your Browser's Password Manager?",
+    "description": "Setup step, after the first password manager is set up: the browser's own password manager (Chrome's, Firefox's) can be turned off."
+  },
+  "bp_lead": {
+    "message": "So it doesn't save or suggest passwords too."
+  },
+  "bp_turn_off": {
+    "message": "Turn Off"
+  },
+  "bp_off": {
+    "message": "Your Browser's Password Manager Is Off"
+  },
+  "bp_off_saved": {
+    "message": "It may still fill in passwords it already saved, until you delete them there. Move the ones you need first.",
+    "description": "Chrome, Edge and similar browsers, once it's off. \"It\" and \"there\" are the browser's password manager."
+  },
+  "bp_show_saved": {
+    "message": "Show Saved Passwords"
+  },
+  "bp_off_undo": {
+    "message": "You can turn it back on from the toolbar.",
+    "description": "Firefox and Brave, once it's off. The switch is in our toolbar popup."
+  },
+  "bp_refused": {
+    "message": "Your browser doesn't let extensions change this. You can turn it off in its settings."
+  },
+  "bp_open_settings": {
+    "message": "Open Browser Settings"
+  },
+  "bp_turn_off_manager": {
+    "message": "Turn off browser's password manager",
+    "description": "A link at the end of the login suggestions, and a switch in the toolbar popup's settings. Keep it short."
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "it won't save or suggest passwords",
+    "description": "Under the switch bp_turn_off_manager, in small text. \"It\" is the browser's password manager."
+  },
+  "bp_dont_offer": {
+    "message": "Don't offer to turn off the browser's password manager again",
+    "description": "Screen reader label of the ✕ next to the bp_turn_off_manager link."
   },
   "pitch_skip_step": {
     "message": "Skip this step next time",
@@ -1710,6 +2115,15 @@
   },
   "error_code_gone": {
     "message": "This verification code isn't saved anymore."
+  },
+  "error_login_has_code": {
+    "message": "This login has another code now."
+  },
+  "error_setup_gone": {
+    "message": "This setup has expired. Reload the page and try again."
+  },
+  "error_copy": {
+    "message": "Couldn't copy. Try again."
   },
   "error_card_gone": {
     "message": "This card isn't saved anymore."

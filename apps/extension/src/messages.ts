@@ -15,6 +15,8 @@ import type {
   PasskeyRequestMessage,
 } from "./passkeys/types.ts";
 import type { FieldRules, PasswordStyle, Strength, Suggestion } from "./passwords/generate.ts";
+import type { SiteReport } from "./report/sent.ts";
+import type { Problem, ReportDetails, ReportedFrame } from "./report/types.ts";
 import type { SaveSubject } from "./saving/offer-save.ts";
 import type { SaveView } from "./saving/save-cards.ts";
 
@@ -45,6 +47,12 @@ export const SAVE_CARD_REFRESH = "save-card-refresh";
 /** "elsewhere": Save Another Way, where the card offers it (see SaveFlow.elsewhere). */
 export type SaveCardAnswer =
   | { choice: "save"; account: string }
+  /** On the card for all accounts (see AllView): save to each of them, or leave the locked ones out. */
+  | { choice: "save-all" }
+  | { choice: "save-unlocked" }
+  /** One of its accounts: unlock it, or try it again after it failed. */
+  | { choice: "unlock"; account: string }
+  | { choice: "retry"; account: string }
   | { choice: "not-now" }
   | { choice: "never" }
   | { choice: "elsewhere" };
@@ -119,7 +127,24 @@ export type Request =
   | { type: "allow-insecure-host"; tabId: number }
   /** Stop Filling Here, for the tab's host: `tabId` from the popup; the inline menu is bound to its tab. */
   | { type: "stop-insecure-host"; tabId?: number }
-  /** Verification codes saved for the tab's site, without digits (see OneTimeCodesResult). */
+  /** "Report this page": sends a cleaned copy of its forms to the developer (docs/reports.md). */
+  /** `frames`: the page's copy, as report-preview gave it and the user saw it; none to keep the page out. */
+  | {
+      type: "report-page";
+      tabId: number;
+      problem: Problem;
+      note?: string;
+      details: ReportDetails;
+      frames?: ReportedFrame[];
+    }
+  /** What a report of the tab's page would hold of it. Nothing is sent. */
+  | { type: "report-preview"; tabId: number }
+  /** What the popup says about reports, on the tab's page. */
+  | { type: "report-news"; tabId?: number }
+  | { type: "dismiss-fixed-report"; site: string }
+  /** The menu, after a fill that did nothing: opens the popup to report the page. */
+  | { type: "open-report"; nonce: string }
+  /** Verification codes saved for the tab's site, without digits, and setups its page showed (see OneTimeCodesResult). */
   | { type: "list-one-time-codes"; tabId?: number }
   /** The payment cards saved in the unlocked accounts, without numbers or codes (the inline menu's tab). */
   | { type: "list-cards" }
@@ -129,6 +154,23 @@ export type Request =
   | { type: "fill-one-time-code"; tabId: number; id: string }
   /** The code's digits, for the popup to copy; macOS asks for Touch ID first. */
   | { type: "copy-one-time-code"; tabId: number; id: string }
+  // Adding a site's verification code (docs/adding-codes.md), from the menu on its code field (with
+  // its `nonce`) or the popup (with `tabId`). `setup`: a CodeSetupView's id; `ref`: the login chosen.
+  /**
+   * Saves it in the login, or without one in a new login, then fills the digits in. `replace`: the
+   * user agreed to lose the code the login has.
+   */
+  | ({ type: "add-code"; setup: string; account: string; ref?: string; replace?: boolean } & FromMenuOrPopup)
+  /** Opens the account's own app to add it, where the user picks the login. */
+  | ({ type: "add-code-in-app"; setup: string; account: string; ref?: string } & FromMenuOrPopup)
+  /** The user says it was added there: fills the digits in. */
+  | ({ type: "fill-added-code"; setup: string } & FromMenuOrPopup)
+  /** The setup key, to copy for an app that takes it no other way. */
+  | ({ type: "copy-setup-key"; setup: string; account: string } & FromMenuOrPopup)
+  /** The popup, as it opens: looks for setups on the tab's page. */
+  | { type: "find-code-setups"; tabId: number }
+  /** A setup link or key the user pasted in the popup, or the popup read from its picture of the tab. */
+  | { type: "give-code-setup"; tabId: number; text: string }
   // The popup's search over every saved login (docs/view-all.md). Never from the inline menu.
   /** Logins `query` finds, whatever site they're for; `tabId`: the tab, whose own logins say `thisSite`. */
   | { type: "search-logins"; query: string; tabId?: number }
@@ -145,7 +187,7 @@ export type Request =
   | { type: "fill-bank-connection"; tabId: number; frameId: number; ref: string }
   /** A found login's password, for the popup to copy; the account may ask the user first. */
   | { type: "found-password"; ref: string; tabId?: number }
-  /** The popup copied a login's username or password: the clipboard is cleared in a while. */
+  /** A username or password was copied (popup, menu, save card): the clipboard is cleared in a while. */
   | { type: "copied" }
   /** Locks one account, or every account. */
   | { type: "lock"; account?: string }
@@ -221,6 +263,8 @@ export type Request =
   | { type: "generate-passwords"; nonce: string }
   /** Fills the chosen password; Apple Passwords is asked to save it when the form is submitted. */
   | { type: "use-generated-password"; nonce: string; style: PasswordStyle }
+  /** The generated password already filled into the tab's page, for its field's menu to show and copy. */
+  | { type: "filled-password"; nonce: string }
   // Hide My Email, on email fields (the menu is bound to its tab)
   /** `logins`: the site's saved logins too (an email field that may sign in). */
   | { type: "email-suggestions"; nonce: string; logins?: boolean }
@@ -248,6 +292,10 @@ export type Request =
   | { type: "fill-email"; nonce: string; email: string }
   | { type: "dismiss-companion-emails-hint" }
   | { type: "open-companion-page" }
+  /** Opens the setup page's step that turns the browser's own password manager off. */
+  | { type: "open-browser-passwords" }
+  /** The browser's own password manager was turned off or on: the background looks which. */
+  | { type: "browser-passwords-changed" }
   /** Opens the setup page in a tab (from the inline menu, before this browser is set up). */
   | { type: "open-setup-page" }
   /** The user has seen that setup worked; stop saying so. */
@@ -271,9 +319,13 @@ export type Request =
   // content script → background (the only requests content scripts may send)
   /** `unsure`: a password field that may be a sign-up's (see isUnsurePasswordField). */
   /** `signIn`: an email field that may sign in (see maySignIn), which lists the site's logins. */
-  | { type: "autofill-status"; kind: FieldKind; unsure?: boolean; signIn?: boolean }
-  /** Minimal mode: which of these fields get its icon (those that would get a menu); none with it off. */
-  | { type: "menu-icons"; fields: { kind: FieldKind; signIn: boolean }[] }
+  /** `setup`: a code field on a page that may show an authenticator setup (see mayHaveSetup). */
+  | { type: "autofill-status"; kind: FieldKind; unsure?: boolean; signIn?: boolean; setup?: boolean }
+  /**
+   * Minimal mode: which of these fields get its icon (those that would get a menu); none with it off.
+   * `setup`: as above, for the field the user is in.
+   */
+  | { type: "menu-icons"; fields: { kind: FieldKind; signIn: boolean; setup?: boolean }[] }
   /** The username next to a password we generated (as it's typed). */
   | { type: "generated-username"; username: string }
   /** The field holding a password we generated went away (a dialog closed, a step moved on). */
@@ -296,6 +348,12 @@ export type Request =
   | { type: "menu-host"; nonce: string; op: MenuHostOp }
   /** From the page's content script: what happened to a menu it shows for a frame inside it. */
   | { type: "menu-host-event"; nonce: string; event: MenuHostEvent };
+
+/** A request the menu on a page's field sends (bound to its tab), or the popup for the tab it's over. */
+export interface FromMenuOrPopup {
+  nonce?: string;
+  tabId?: number;
+}
 
 /** A field's box, in its own frame's viewport. */
 export interface FieldBox {
@@ -369,6 +427,17 @@ export interface Settings {
    */
   hideAddressList: boolean;
   /**
+   * Offer to turn the browser's own password manager off when it fills a login form too (see
+   * browser-fill.ts). Until it's turned off, from anywhere, or the user follows or dismisses it once.
+   */
+  browserFillHint: boolean;
+  /**
+   * The browser's own password manager is turned off (see browser-passwords.ts), so login fields keep
+   * its list of saved passwords closed too. Not the user's to set here: the background copies it from
+   * the browser, for content scripts, which can't ask.
+   */
+  browserPasswordsOff: boolean;
+  /**
    * Minimal mode: suggestions never open by themselves. An icon at the end of the focused field
    * opens them, or ↓.
    */
@@ -380,7 +449,7 @@ export interface Settings {
   fillOnLoad: boolean;
   /**
    * The account new logins are saved to (its id); empty: none picked, the first in the user's
-   * order that saves them (see defaultAccount).
+   * order that saves them (see defaultAccount). Or SAVE_TO_ALL: every account that saves them.
    */
   saveNewLoginsTo: string;
   /** The same for new payment cards. */
@@ -402,6 +471,8 @@ export const DEFAULT_SETTINGS: Settings = {
   companionTouchIdHint: true,
   hidePasskeyList: true,
   hideAddressList: true,
+  browserFillHint: true,
+  browserPasswordsOff: false,
   minimalMode: false,
   fillOnLoad: false,
   saveNewLoginsTo: "",
@@ -448,6 +519,8 @@ export interface LoginsResult {
   chosen?: string;
   /** The ref of a login of another site linked to this tab by the popup's search; listed first. */
   linked?: string;
+  /** The ref of the login last filled on this site, when there's one; listed first after those above. */
+  lastUsed?: string;
   /** A local http page the user allowed filling on: it isn't secure (docs/local-http.md). */
   insecure?: true;
   /** The page asks for a passkey on its username field: the ones saved for it (docs/passkeys.md). */
@@ -494,6 +567,58 @@ export interface OneTimeCodesResult {
   codes: OneTimeCodeView[];
   /** The account just signed in with in this tab, if known; its code is listed first. */
   signedInAs?: string;
+  /** The authenticator setups the page showed, to add (docs/adding-codes.md). */
+  setups?: CodeSetupView[];
+  /** This account has a new code for the site, not among `codes` until it's unlocked again. */
+  unlockAgain?: string;
+}
+
+/** An authenticator setup a page showed, without its key. The names are the page's own words. */
+export interface CodeSetupView {
+  id: string;
+  issuer: string;
+  username: string;
+  targets: CodeTarget[];
+}
+
+/**
+ * What can be done with a setup in one account, or one of its logins (`ref`).
+ * - "add": the login has no code yet. "replace": it has another one, which the user may give up.
+ * - "added": it's in there already. "has-code": another one is, and only its app can remove it.
+ * - "reprompt": the login asks for the master password again: in the account's own app.
+ * - "new": no login for the site yet: a new one, which holds only the code.
+ * - "hand-over": the account's app takes it, whatever the login (none saved, or locked).
+ * - "handed-over": the app (or the clipboard) has it: only the user knows whether it was added.
+ * - "unlock": the account must be unlocked first. "copy": it takes a code only by hand.
+ */
+export type CodeTarget =
+  | {
+      kind: "add" | "replace" | "added" | "has-code" | "reprompt";
+      account: string;
+      ref: string;
+      username: string;
+      /** The site the login is saved for, when it isn't the page's. */
+      site?: string;
+    }
+  | { kind: "new" | "hand-over" | "handed-over" | "unlock" | "copy"; account: string };
+
+/** What the popup opens to when it's opened for a report. */
+export interface ReportOpening {
+  tabId: number;
+  /** Chosen already: what the user was doing says it. */
+  problem?: Problem;
+  /** How a report ended whose popup closed under it (Firefox's prompt does that). */
+  outcome?: "sent" | "failed";
+  followed?: boolean;
+}
+
+export interface ReportNews {
+  /** The sites whose reports this version fixes. */
+  fixed: SiteReport[];
+  /** When the tab's site was reported, if that isn't fixed yet. */
+  waiting?: number;
+  /** The last fill in the tab, moments ago, put nothing in. */
+  failedFill: boolean;
 }
 
 export interface AutofillStatus {
@@ -556,7 +681,7 @@ export interface EmailSuggestions {
    * they're listed first (none saved: the menu says so, as on a login field). "locked": none can be
    * listed until unlocked, so the menu offers that first.
    */
-  logins?: { state: "ready"; hostname: string; logins: LoginRef[] } | { state: "locked" };
+  logins?: { state: "ready"; hostname: string; logins: LoginRef[]; lastUsed?: string } | { state: "locked" };
 }
 
 export type NewPasswordResult = "filled" | "menu-hidden" | "no-fields" | "origin-mismatch";
@@ -569,10 +694,25 @@ interface Responses {
   "insecure-page": InsecurePage | null;
   "allow-insecure-host": "allowed" | "pending";
   "stop-insecure-host": null;
+  /** `followed`: the popup can say when it's fixed (see src/report/sent.ts). */
+  "report-page": { followed: boolean };
+  "report-preview": ReportedFrame[];
+  "report-news": ReportNews;
+  "dismiss-fixed-report": null;
+  "open-report": null;
   "fill-from-menu": { result: string };
   "list-one-time-codes": OneTimeCodesResult;
   "fill-one-time-code": { result: string };
   "copy-one-time-code": { code: string };
+  /** `result`: how filling the digits went; the code is saved whatever it says. */
+  "add-code": { result: string };
+  "add-code-in-app": null;
+  "fill-added-code": { result: string };
+  "copy-setup-key": { key: string };
+  /** `unreadable`: the page has an image that may be a QR code, which only a picture of the tab can show. */
+  "find-code-setups": { unreadable: boolean };
+  /** Whether it's a setup. */
+  "give-code-setup": boolean;
   "search-logins": SearchResult;
   "fill-found": { result: string };
   "bank-connections": BankConnectionView[];
@@ -595,10 +735,13 @@ interface Responses {
   /** `unavailable`: why the site's rules leave nothing worth suggesting. */
   "generate-passwords": GeneratedPasswords | { unavailable: string };
   "use-generated-password": { result: NewPasswordResult };
+  /** `password`: undefined once it's forgotten (an account locked, the background restarted). */
+  "filled-password": { password?: string };
   /** Without the passwords: the popup only shows who they're for. */
   "unconfirmed-passwords": { id: string; username: string }[];
   /** `saved`: the account confirmed it has it now; else its provider is asking the user. */
-  "save-unconfirmed-password": { saved: boolean; account: string };
+  /** `onPage`: the card for all accounts asks on the page (see AllPlan), under the popup. */
+  "save-unconfirmed-password": { saved: boolean; account: string; onPage?: true };
   "email-suggestions": EmailSuggestions;
   /** `asking`: the popup (or, if it can't open, a small window) asks for Firefox's permission. */
   "enable-hide-my-email": EmailSuggestions | { asking: true };
@@ -608,6 +751,8 @@ interface Responses {
    */
   "popup-intent": {
     hideMyEmailConsent: boolean;
+    /** Opened to report a tab's page: by the menu after a failed fill, or from a field's context menu. */
+    report?: ReportOpening;
     /** Opened to check it's the user before a passkey is used: the account, whose master password is asked. */
     confirm?: string;
     unlock?: string;
@@ -651,6 +796,8 @@ interface Responses {
   "fill-email": { result: string };
   "dismiss-companion-emails-hint": null;
   "open-companion-page": null;
+  "open-browser-passwords": null;
+  "browser-passwords-changed": null;
   "open-companion-app": null;
   "check-unlock-keys": UnlockKeysState;
   "open-setup-page": null;
@@ -755,6 +902,11 @@ export type MenuMessage =
    * the menu opened (the page tagged it later, as GitHub does), so the menu offers to show it now.
    */
   | { type: "menu-passkeys"; nonce: string }
+  /**
+   * Also from the content script: the browser's own password manager filled the menu's form after
+   * the menu opened (the user picked one of its passwords), so the menu offers to turn it off.
+   */
+  | { type: "menu-browser-filled"; nonce: string }
   /**
    * Sent by the background to every extension page when an account unlocks or locks (say, from the
    * popup). `unlocked`: whether any account is unlocked now.

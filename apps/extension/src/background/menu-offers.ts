@@ -28,6 +28,8 @@ import {
 import { oneTimeCodeViews } from "../passwords/one-time-codes.ts";
 import { withSiteRules } from "../passwords/site-rules.ts";
 import { fillableUrl, isInsecure } from "../url-policy.ts";
+import type { CodeSetups } from "./code-setups.ts";
+import type { LastUsed } from "./last-used.ts";
 import type { TabMemory } from "./tab-memory.ts";
 
 /** States in which an account can't be unlocked: not set up, or not allowed here. */
@@ -39,6 +41,10 @@ export const unlockable = ({ status }: Pick<Account, "status">) => !CANT_UNLOCK.
 export interface MenuOffersDeps {
   accounts: Accounts;
   memory: Pick<TabMemory, "linkedLogin" | "chosenLogin" | "signedInAs" | "accountFor">;
+  /** The login last filled on each site, listed first. */
+  lastUsed: Pick<LastUsed, "lastOf">;
+  /** The authenticator setups the tab's page showed (docs/adding-codes.md). */
+  setups: Pick<CodeSetups, "views" | "unlistedAccount">;
   settings(): Promise<Settings>;
   companion: Pick<Companion, "state" | "myEmails" | "canCreateHideMyEmail">;
   aliases: Pick<ICloudAliases, "state">;
@@ -121,6 +127,8 @@ export class MenuOffers {
     // "needs-setup" too: the user may have just run the setup. Never "unavailable": only the user
     // retries those (for Apple, each try leaves a crash report on the Mac)
     await accounts.connect(["offline", "needs-setup"]);
+    // an authenticator setup on the page: what can be done with it, unlocking included
+    if (kind === "one-time-code" && (await this.#setups(tabId)).length > 0) return { show: "codes" };
     if (!accounts.anyUnlocked) {
       if (accounts.all.some(unlockable)) return { show: "locked" };
       // an unlock button that can't work helps nobody; the toolbar badge and popup explain it
@@ -132,7 +140,7 @@ export class MenuOffers {
     // many code fields want a code sent by SMS or email: offer only codes an account has
     if (kind === "one-time-code") {
       const codes = await this.oneTimeCodes(tabId).catch(() => undefined);
-      return { show: codes && codes.codes.length > 0 ? "codes" : "none" };
+      return { show: codes && (codes.codes.length > 0 || codes.unlockAgain) ? "codes" : "none" };
     }
     // shown even without saved logins: the menu then says so, every time, not only after unlocking
     return { show: "logins" };
@@ -178,14 +186,20 @@ export class MenuOffers {
 
   /**
    * The tab's logins: a login of another site linked to the tab first, then the one chosen on
-   * this sign-in's previous step, then the rest.
+   * this sign-in's previous step, then the one last filled on the site, then the rest.
    */
-  async logins(
-    tabId: number,
-  ): Promise<{ hostname?: string; logins: LoginRef[]; chosen?: string; linked?: string; insecure?: true }> {
+  async logins(tabId: number): Promise<{
+    hostname?: string;
+    logins: LoginRef[];
+    chosen?: string;
+    linked?: string;
+    lastUsed?: string;
+    insecure?: true;
+  }> {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return { logins: [] };
-    let logins: LoginRef[] = await this.deps.accounts.logins(url, { tabId });
+    const listed = await this.#lastUsedFirst(url, await this.deps.accounts.logins(url, { tabId }));
+    let logins = listed.logins;
     const linked = this.deps.memory.linkedLogin(tabId, url.hostname);
     if (linked) {
       const { thisSite: _, ...login } = linked;
@@ -198,8 +212,22 @@ export class MenuOffers {
       logins: [...first, ...logins.filter((login) => !first.includes(login))],
       ...(first.length > 0 && current ? { chosen: current.ref } : {}),
       ...(linked ? { linked: linked.ref } : {}),
+      ...(listed.lastUsed !== undefined ? { lastUsed: listed.lastUsed } : {}),
       ...(isInsecure(url) ? { insecure: true as const } : {}),
     };
+  }
+
+  /** The site's logins with the one last filled there first, and its ref (none: as they were). */
+  async #lastUsedFirst(url: URL, logins: LoginRef[]): Promise<{ logins: LoginRef[]; lastUsed?: string }> {
+    const ref = await this.deps.lastUsed
+      .lastOf(
+        url.hostname,
+        logins.map((login) => login.ref),
+      )
+      .catch(() => undefined);
+    const last = logins.find((login) => login.ref === ref);
+    if (!last) return { logins };
+    return { logins: [last, ...logins.filter((login) => login !== last)], lastUsed: last.ref };
   }
 
   // ---- new passwords
@@ -242,8 +270,14 @@ export class MenuOffers {
   async oneTimeCodes(tabId: number): Promise<OneTimeCodesResult> {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return { codes: [] };
-    const codes = [...(await this.#linkedCodes(tabId, url.hostname)), ...(await this.deps.accounts.oneTimeCodes(url))];
+    const setups = await this.#setups(tabId);
+    // a setup can be added while everything's locked: no saved codes to list then
+    const list = setups.length === 0 || this.deps.accounts.anyUnlocked;
+    const codes = list
+      ? [...(await this.#linkedCodes(tabId, url.hostname)), ...(await this.deps.accounts.oneTimeCodes(url))]
+      : [];
     const current = this.deps.memory.signedInAs(tabId, url.hostname);
+    const unlockAgain = setups.length === 0 ? await this.deps.setups.unlistedAccount(url, codes) : undefined;
     return {
       hostname: url.hostname,
       codes: oneTimeCodeViews(
@@ -251,7 +285,15 @@ export class MenuOffers {
         current,
       ),
       ...(current ? { signedInAs: current } : {}),
+      ...(setups.length > 0 ? { setups } : {}),
+      ...(unlockAgain !== undefined ? { unlockAgain } : {}),
     };
+  }
+
+  /** What can be done with the authenticator setups the tab's page showed. */
+  async #setups(tabId: number) {
+    const url = await this.deps.tabUrl(tabId);
+    return url ? this.deps.setups.views(tabId, url).catch(() => []) : [];
   }
 
   /**
@@ -301,7 +343,8 @@ export class MenuOffers {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return undefined;
     try {
-      return { state: "ready", hostname: url.hostname, logins: await this.deps.accounts.logins(url, { tabId }) };
+      const listed = await this.#lastUsedFirst(url, await this.deps.accounts.logins(url, { tabId }));
+      return { state: "ready", hostname: url.hostname, ...listed };
     } catch {
       return undefined;
     }

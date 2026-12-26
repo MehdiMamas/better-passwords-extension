@@ -186,6 +186,20 @@ body {
   opacity: 0.85;
 }
 
+/* "Last used", at the end of the login's row: quiet, it only says why it's first */
+.last-used {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.row:hover .last-used,
+.row:focus-visible .last-used {
+  color: inherit;
+  opacity: 0.85;
+}
+
 .message {
   padding: 6px 8px;
   color: var(--text-secondary);
@@ -193,6 +207,19 @@ body {
 
 .message.error {
   color: var(--danger);
+}
+
+.message-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.message-action:hover {
+  text-decoration: underline;
 }
 
 /* like the code macOS shows: two groups of three, large and light */
@@ -219,8 +246,9 @@ body {
   outline-offset: 0;
 }
 
-/* the eye that reveals a suggested password, and the ✕ that dismisses a hint: inside their row */
+/* the eye that reveals a suggested password, its copy button, and the ✕ that dismisses a hint: inside their row */
 .reveal,
+.copy,
 .dismiss {
   display: grid;
   flex: none;
@@ -232,11 +260,13 @@ body {
 }
 
 .reveal:hover,
+.copy:hover,
 .dismiss:hover {
   background: rgb(255 255 255 / 20%);
 }
 
 .row .reveal svg,
+.row .copy svg,
 .row .dismiss svg,
 .row .badge svg {
   width: 16px;
@@ -329,6 +359,13 @@ body {
   background: var(--hover);
 }
 
+/* last in a login menu, when the browser's own password manager filled the form too:
+   "Turn off browser's password manager ✕" */
+.pitch.browser-fill {
+  margin: 0;
+  padding: 4px 8px 2px;
+}
+
 .pitch .pitch-dismiss svg {
   width: 12px;
   height: 12px;
@@ -347,7 +384,8 @@ body {
   cursor: pointer;
 }
 
-.badge + .reveal {
+.badge + .reveal,
+.reveal + .copy {
   margin-inline-start: 0;
 }
 

@@ -52,6 +52,9 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
 
   "found-password": "popup",
   "copy-one-time-code": "popup",
+  // the menu reads only the page it's on, when its field asks
+  "find-code-setups": "popup",
+  "give-code-setup": "popup",
   "unconfirmed-passwords": "popup",
   "save-unconfirmed-password": "popup",
   // the popup (or its small window) asking for the master password before a passkey is used
@@ -80,8 +83,12 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "fill-found": "ours",
   // a bank's logins, offered for a service's frame on the page (docs/bank-connections.md)
   "bank-connections": "ours",
+  // what it sends is for the user to decide, never a page
+  "report-page": "ours",
+  "report-preview": "ours",
+  "report-news": "ours",
+  "dismiss-fixed-report": "ours",
   "fill-bank-connection": "ours",
-  copied: "ours",
   // the popup's Hide My Email setting
   "icloud-signed-out": "ours",
 
@@ -94,6 +101,8 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   lock: "pages",
   "list-accounts": "pages",
   "open-unlock": "pages",
+  // only opens the popup's report screen: the user sends from there
+  "open-report": "pages",
   "check-unlock-keys": "pages",
   "retry-connection": "pages",
   "install-update": "pages",
@@ -108,10 +117,19 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "list-one-time-codes": "pages",
   "fill-one-time-code": "pages",
   "fill-one-time-code-from-menu": "pages",
+  "add-code": "pages",
+  "add-code-in-app": "pages",
+  "fill-added-code": "pages",
+  // the page showed the key itself
+  "copy-setup-key": "pages",
   "list-cards": "pages",
   "fill-card-from-menu": "pages",
   "generate-passwords": "pages",
   "use-generated-password": "pages",
+  // the page it's filled into has it already
+  "filled-password": "pages",
+  // only starts the clock that clears the clipboard
+  copied: "pages",
   "email-suggestions": "pages",
   "enable-hide-my-email": "pages",
   "dismiss-hide-my-email-hint": "pages",
@@ -135,6 +153,8 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   "open-icloud": "pages",
   "open-icloud-plus": "pages",
   "open-companion-page": "pages",
+  "open-browser-passwords": "pages",
+  "browser-passwords-changed": "pages",
   "open-companion-app": "pages",
   "open-setup-page": "pages",
   "setup-seen": "pages",

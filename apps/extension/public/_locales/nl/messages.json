@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(geen gebruikersnaam)"
   },
+  "last_used": {
+    "message": "Laatst gebruikt"
+  },
   "verification_code": {
     "message": "Verificatiecode"
   },
@@ -489,14 +492,20 @@
   "popup_account_passkeys_detail": {
     "message": "log ermee in en bewaar nieuwe"
   },
-  "popup_addresses": {
-    "message": "Adressen"
-  },
-  "popup_addresses_detail": {
-    "message": "toon een symbool in plaats van de lijst van de browser"
-  },
   "popup_suggestions": {
     "message": "Suggesties"
+  },
+  "popup_settings": {
+    "message": "Instellingen"
+  },
+  "popup_what_to_suggest": {
+    "message": "Wat wordt voorgesteld"
+  },
+  "popup_browser_suggestions": {
+    "message": "Suggesties van de browser"
+  },
+  "popup_passkeys_addresses": {
+    "message": "Passkeys en adressen"
   },
   "popup_saved_passwords": {
     "message": "Bewaarde wachtwoorden"
@@ -597,17 +606,6 @@
   "popup_touch_id_unlock_first": {
     "message": "ontgrendel Bitwarden om dit in te schakelen"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID voor $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID voor Bitwarden"
-  },
   "popup_open_companion": {
     "message": "Open de app…"
   },
@@ -643,6 +641,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "Voeg verificatiecode toe"
+  },
+  "code_add_link": {
+    "message": "Voeg een verificatiecode toe…"
+  },
+  "code_add_in": {
+    "message": "Voeg toe in $ACCOUNT$…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "Nieuwe login in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "Toevoegen…"
+  },
+  "code_added_in": {
+    "message": "Toegevoegd in $ACCOUNT$?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "Vul code in"
+  },
+  "code_open_again": {
+    "message": "Open $ACCOUNT$ opnieuw",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "Kopieer configuratiesleutel"
+  },
+  "code_copy_again": {
+    "message": "Kopieer configuratiesleutel opnieuw"
+  },
+  "code_paste_in": {
+    "message": "Om te plakken in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "Verwijder code in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ heeft al een code",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "Vervang verificatiecode…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ heeft al een code. Vervangen kan niet ongedaan worden gemaakt.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "Vervang"
+  },
+  "code_reprompt": {
+    "message": "Voor $USERNAME$ is je hoofdwachtwoord nodig in $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "Ontgrendel $ACCOUNT$ om een code toe te voegen",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "Ontgrendel opnieuw om nieuwe codes te zien"
+  },
+  "code_setup_key": {
+    "message": "Configuratiesleutel"
+  },
+  "code_paste_hint": {
+    "message": "Kopieer de configuratiesleutel die $SITE$ bij de QR-code toont en plak die hier.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "Dat is geen configuratiesleutel."
+  },
+  "code_no_field": {
+    "message": "Op deze pagina is geen veld voor een verificatiecode."
   },
   "this_site": {
     "message": "deze site"
@@ -1389,6 +1514,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "Alle accounts"
+  },
+  "save_all_title": {
+    "message": "Bewaren in alle accounts?"
+  },
+  "save_all_partly": {
+    "message": "Niet in alle accounts bewaard"
+  },
+  "save_to_all": {
+    "message": "Bewaar in alle"
+  },
+  "save_to_unlocked": {
+    "message": "Bewaar alleen in ontgrendelde"
+  },
+  "save_row_new": {
+    "message": "Nog niet bewaard"
+  },
+  "save_row_changed": {
+    "message": "Nieuw wachtwoord"
+  },
+  "save_row_there": {
+    "message": "Bevat deze login"
+  },
+  "save_row_same": {
+    "message": "Al bewaard"
+  },
+  "save_row_unavailable": {
+    "message": "Niet beschikbaar in deze browser"
+  },
+  "save_row_saving": {
+    "message": "Bewaren…"
+  },
+  "save_row_asking": {
+    "message": "Wacht op je bevestiging"
+  },
+  "save_row_updated": {
+    "message": "Bijgewerkt"
+  },
+  "save_row_sent": {
+    "message": "Verstuurd naar $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "Bewaren mislukt"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ is vergrendeld en heeft deze kaart misschien al.",
     "placeholders": {
@@ -1482,6 +1657,151 @@
   "report_github": {
     "message": "meld het op GitHub"
   },
+  "report_page": {
+    "message": "Meld deze pagina"
+  },
+  "report_want_reply": {
+    "message": "Wil je een antwoord? $EMAIL$ of $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "Wat klopt er niet op $SITE$?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "Er verschijnen geen suggesties"
+  },
+  "report_wrong_suggestions": {
+    "message": "De suggesties kloppen niet"
+  },
+  "report_wrong_fill": {
+    "message": "De verkeerde velden worden ingevuld"
+  },
+  "report_no_fill": {
+    "message": "Een suggestie kiezen vult niets in"
+  },
+  "report_covered": {
+    "message": "De suggesties van de browser zitten in de weg"
+  },
+  "report_not_saved": {
+    "message": "Bewaren wordt niet aangeboden"
+  },
+  "report_another_problem": {
+    "message": "Iets anders"
+  },
+  "report_note_optional": {
+    "message": "Nog iets toe te voegen? Vul nooit wachtwoorden in."
+  },
+  "report_note_required": {
+    "message": "Wat gaat er mis? Vul nooit wachtwoorden in."
+  },
+  "report_send_title": {
+    "message": "Wat wil je versturen?"
+  },
+  "report_with_page": {
+    "message": "Met formulier"
+  },
+  "report_with_page_detail": {
+    "message": "Sneller op te lossen"
+  },
+  "report_without_page": {
+    "message": "Alleen notitie"
+  },
+  "report_without_page_detail": {
+    "message": "Trager op te lossen"
+  },
+  "report_value_left_out": {
+    "message": "Niet inbegrepen"
+  },
+  "report_username": {
+    "message": "Gebruikersnaam"
+  },
+  "report_no_form": {
+    "message": "Geen formulier op deze pagina"
+  },
+  "report_never_sent": {
+    "message": "Wat je op de pagina hebt getypt, is niet inbegrepen."
+  },
+  "report_browser_asks": {
+    "message": "Je browser vraagt om toestemming."
+  },
+  "report_thanks_title": {
+    "message": "Verstuurd. Bedankt!"
+  },
+  "report_thanks": {
+    "message": "Je helpt $SITE$ voor iedereen te verbeteren.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "Verstuurd"
+  },
+  "report_step_sent_when": {
+    "message": "Zojuist"
+  },
+  "report_step_checked": {
+    "message": "Bekeken"
+  },
+  "report_step_checked_when": {
+    "message": "Binnen een dag"
+  },
+  "report_step_fixed": {
+    "message": "Opgelost in een update"
+  },
+  "report_step_fixed_when": {
+    "message": "Meestal binnen 3 dagen"
+  },
+  "report_will_tell": {
+    "message": "Je ziet het hier zodra het is opgelost."
+  },
+  "report_offer": {
+    "message": "Werkt hier iets niet?"
+  },
+  "report_waiting": {
+    "message": "Gemeld op $DATE$. Je ziet het hier zodra het is opgelost.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "Er is niets ingevuld op deze pagina."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ is opgelost",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "Je hebt het gemeld en deze versie lost het op. Bedankt!"
+  },
+  "report_field": {
+    "message": "Een probleem met dit veld melden"
+  },
+  "send": {
+    "message": "Stuur"
+  },
+  "report_failed": {
+    "message": "De melding kon niet worden verstuurd."
+  },
   "saved_in_password_managers": {
     "message": "Bewaard in je wachtwoordmanagers"
   },
@@ -1522,6 +1842,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Stel de Better Passwords-app niet meer voor"
+  },
+  "bp_title": {
+    "message": "Wachtwoordbeheerder van je browser uitzetten?"
+  },
+  "bp_lead": {
+    "message": "Dan bewaart en suggereert die niet ook nog wachtwoorden."
+  },
+  "bp_turn_off": {
+    "message": "Zet uit"
+  },
+  "bp_off": {
+    "message": "De wachtwoordbeheerder van je browser staat uit"
+  },
+  "bp_off_saved": {
+    "message": "Al bewaarde wachtwoorden worden misschien nog ingevuld tot je ze daar verwijdert. Zet eerst over wat je nodig hebt."
+  },
+  "bp_show_saved": {
+    "message": "Toon bewaarde wachtwoorden"
+  },
+  "bp_off_undo": {
+    "message": "Je kunt hem weer aanzetten via de knoppenbalk."
+  },
+  "bp_refused": {
+    "message": "Je browser laat extensies dit niet wijzigen. Je kunt hem uitzetten in de instellingen van je browser."
+  },
+  "bp_open_settings": {
+    "message": "Open browserinstellingen"
+  },
+  "bp_turn_off_manager": {
+    "message": "Zet wachtwoordbeheerder van browser uit"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "bewaart en suggereert geen wachtwoorden meer"
+  },
+  "bp_dont_offer": {
+    "message": "Bied niet meer aan om de wachtwoordbeheerder van de browser uit te zetten"
   },
   "pitch_skip_step": {
     "message": "Sla deze stap de volgende keer over"
@@ -1598,6 +1954,15 @@
   },
   "error_code_gone": {
     "message": "Deze verificatiecode is niet meer bewaard."
+  },
+  "error_login_has_code": {
+    "message": "Deze login heeft nu een andere code."
+  },
+  "error_setup_gone": {
+    "message": "Deze configuratie is verlopen. Laad de pagina opnieuw en probeer het nog eens."
+  },
+  "error_copy": {
+    "message": "Kopiëren is mislukt. Probeer het opnieuw."
   },
   "error_card_gone": {
     "message": "Deze kaart is niet meer bewaard."

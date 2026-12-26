@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(لا يوجد اسم مستخدم)"
   },
+  "last_used": {
+    "message": "آخر استخدام"
+  },
   "verification_code": {
     "message": "رمز التحقق"
   },
@@ -553,14 +556,20 @@
   "popup_account_passkeys_detail": {
     "message": "تسجيل الدخول بها وحفظ الجديد منها"
   },
-  "popup_addresses": {
-    "message": "العناوين"
-  },
-  "popup_addresses_detail": {
-    "message": "إظهار أيقونة بدلاً من قائمة المتصفح"
-  },
   "popup_suggestions": {
     "message": "الاقتراحات"
+  },
+  "popup_settings": {
+    "message": "الإعدادات"
+  },
+  "popup_what_to_suggest": {
+    "message": "ما يتم اقتراحه"
+  },
+  "popup_browser_suggestions": {
+    "message": "اقتراحات المتصفح"
+  },
+  "popup_passkeys_addresses": {
+    "message": "مفاتيح المرور والعناوين"
   },
   "popup_saved_passwords": {
     "message": "كلمات السر المحفوظة"
@@ -693,17 +702,6 @@
   "popup_touch_id_unlock_first": {
     "message": "افتح قفل Bitwarden لتشغيله"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID لحساب $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID لحساب Bitwarden"
-  },
   "popup_open_companion": {
     "message": "فتح التطبيق…"
   },
@@ -771,6 +769,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "إضافة رمز التحقق"
+  },
+  "code_add_link": {
+    "message": "إضافة رمز تحقق…"
+  },
+  "code_add_in": {
+    "message": "إضافة في $ACCOUNT$…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "بيانات دخول جديدة في $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "جارٍ الإضافة…"
+  },
+  "code_added_in": {
+    "message": "هل أُضيف في $ACCOUNT$؟",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "تعبئة الرمز"
+  },
+  "code_open_again": {
+    "message": "فتح $ACCOUNT$ مجددًا",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "نسخ مفتاح الإعداد"
+  },
+  "code_copy_again": {
+    "message": "نسخ مفتاح الإعداد مجددًا"
+  },
+  "code_paste_in": {
+    "message": "للصقه في $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "إزالة الرمز في $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "لدى $USERNAME$ رمز بالفعل",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "استبدال رمز التحقق…"
+  },
+  "code_replace_ask": {
+    "message": "لدى $USERNAME$ رمز بالفعل. لا يمكن التراجع عن استبداله.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "استبدال"
+  },
+  "code_reprompt": {
+    "message": "يتطلب $USERNAME$ كلمة المرور الرئيسية في $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "فتح قفل $ACCOUNT$ لإضافة رمز",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "افتح القفل مجددًا لرؤية الرموز الجديدة"
+  },
+  "code_setup_key": {
+    "message": "مفتاح الإعداد"
+  },
+  "code_paste_hint": {
+    "message": "انسخ مفتاح الإعداد الذي يعرضه $SITE$ قرب رمز QR، والصقه هنا.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "هذا ليس مفتاح إعداد."
+  },
+  "code_no_field": {
+    "message": "لا يوجد حقل لرمز التحقق في هذه الصفحة."
   },
   "this_site": {
     "message": "هذا الموقع"
@@ -1517,6 +1642,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "كل الحسابات"
+  },
+  "save_all_title": {
+    "message": "هل تريد الحفظ في كل الحسابات؟"
+  },
+  "save_all_partly": {
+    "message": "لم يتم الحفظ في كل الحسابات"
+  },
+  "save_to_all": {
+    "message": "الحفظ في الكل"
+  },
+  "save_to_unlocked": {
+    "message": "الحفظ في الحسابات غير المقفلة فقط"
+  },
+  "save_row_new": {
+    "message": "لم يُحفظ بعد"
+  },
+  "save_row_changed": {
+    "message": "كلمة سر جديدة"
+  },
+  "save_row_there": {
+    "message": "يحتوي على بيانات الدخول هذه"
+  },
+  "save_row_same": {
+    "message": "محفوظ بالفعل"
+  },
+  "save_row_unavailable": {
+    "message": "غير متوفر في هذا المتصفح"
+  },
+  "save_row_saving": {
+    "message": "جارٍ الحفظ…"
+  },
+  "save_row_asking": {
+    "message": "في انتظار تأكيدك"
+  },
+  "save_row_updated": {
+    "message": "تم التحديث"
+  },
+  "save_row_sent": {
+    "message": "تم الإرسال إلى $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "تعذّر الحفظ"
+  },
   "save_may_have_card": {
     "message": "تطبيق $ACCOUNT$ مقفل وقد يحتوي على هذه البطاقة بالفعل.",
     "placeholders": {
@@ -1610,6 +1785,151 @@
   "report_github": {
     "message": "أبلغ عنها على GitHub"
   },
+  "report_page": {
+    "message": "أبلغ عن هذه الصفحة"
+  },
+  "report_want_reply": {
+    "message": "تريد ردًا؟ $EMAIL$ أو $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "ما المشكلة في $SITE$؟",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "لا تظهر أي اقتراحات"
+  },
+  "report_wrong_suggestions": {
+    "message": "الاقتراحات غير صحيحة"
+  },
+  "report_wrong_fill": {
+    "message": "تتم تعبئة الحقول الخطأ"
+  },
+  "report_no_fill": {
+    "message": "اختيار اقتراح لا يملأ شيئًا"
+  },
+  "report_covered": {
+    "message": "اقتراحات المتصفح تعيق الاستخدام"
+  },
+  "report_not_saved": {
+    "message": "لا يُعرض الحفظ"
+  },
+  "report_another_problem": {
+    "message": "شيء آخر"
+  },
+  "report_note_optional": {
+    "message": "هل من شيء تضيفه؟ لا تكتب كلمات مرور أبدًا."
+  },
+  "report_note_required": {
+    "message": "ما المشكلة؟ لا تكتب كلمات مرور أبدًا."
+  },
+  "report_send_title": {
+    "message": "ماذا تريد أن ترسل؟"
+  },
+  "report_with_page": {
+    "message": "تضمين النموذج"
+  },
+  "report_with_page_detail": {
+    "message": "إصلاح أسرع"
+  },
+  "report_without_page": {
+    "message": "الملاحظة فقط"
+  },
+  "report_without_page_detail": {
+    "message": "إصلاح أبطأ"
+  },
+  "report_value_left_out": {
+    "message": "غير مضمّن"
+  },
+  "report_username": {
+    "message": "اسم المستخدم"
+  },
+  "report_no_form": {
+    "message": "لا يوجد نموذج في هذه الصفحة"
+  },
+  "report_never_sent": {
+    "message": "لا يتضمن التقرير ما كتبته في الصفحة."
+  },
+  "report_browser_asks": {
+    "message": "سيطلب منك المتصفح الإذن."
+  },
+  "report_thanks_title": {
+    "message": "تم الإرسال. شكرًا لك!"
+  },
+  "report_thanks": {
+    "message": "أنت تساعد في إصلاح $SITE$ للجميع.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "تم الإرسال"
+  },
+  "report_step_sent_when": {
+    "message": "الآن"
+  },
+  "report_step_checked": {
+    "message": "الفحص"
+  },
+  "report_step_checked_when": {
+    "message": "خلال يوم"
+  },
+  "report_step_fixed": {
+    "message": "الإصلاح في تحديث"
+  },
+  "report_step_fixed_when": {
+    "message": "عادةً خلال 3 أيام"
+  },
+  "report_will_tell": {
+    "message": "سترى ذلك هنا عند إصلاحه."
+  },
+  "report_offer": {
+    "message": "هل هناك ما لا يعمل هنا؟"
+  },
+  "report_waiting": {
+    "message": "أُبلغ عنها في $DATE$. سترى ذلك هنا عند إصلاحها.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "لم يُملأ أي شيء في هذه الصفحة."
+  },
+  "report_fixed_title": {
+    "message": "تم إصلاح $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "لقد أبلغت عن المشكلة، وهذا الإصدار يصلحها. شكرًا لك!"
+  },
+  "report_field": {
+    "message": "الإبلاغ عن مشكلة في هذا الحقل"
+  },
+  "send": {
+    "message": "إرسال"
+  },
+  "report_failed": {
+    "message": "تعذر إرسال البلاغ."
+  },
   "saved_in_password_managers": {
     "message": "محفوظة في برامج إدارة كلمات السر"
   },
@@ -1650,6 +1970,42 @@
   },
   "pitch_dont_suggest": {
     "message": "عدم اقتراح تطبيق Better Passwords مجددًا"
+  },
+  "bp_title": {
+    "message": "هل تريد إيقاف مدير كلمات السر في متصفحك؟"
+  },
+  "bp_lead": {
+    "message": "حتى لا يحفظ هو أيضًا كلمات السر أو يقترحها."
+  },
+  "bp_turn_off": {
+    "message": "إيقاف"
+  },
+  "bp_off": {
+    "message": "مدير كلمات السر في متصفحك متوقف"
+  },
+  "bp_off_saved": {
+    "message": "قد يستمر في تعبئة كلمات السر المحفوظة فيه حتى تحذفها منه. انقل ما تحتاج إليه أولًا."
+  },
+  "bp_show_saved": {
+    "message": "عرض كلمات السر المحفوظة"
+  },
+  "bp_off_undo": {
+    "message": "يمكنك تشغيله مجددًا من شريط الأدوات."
+  },
+  "bp_refused": {
+    "message": "لا يسمح متصفحك للإضافات بتغيير هذا. يمكنك إيقافه من إعداداته."
+  },
+  "bp_open_settings": {
+    "message": "فتح إعدادات المتصفح"
+  },
+  "bp_turn_off_manager": {
+    "message": "إيقاف مدير كلمات السر في المتصفح"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "لن يحفظ كلمات السر أو يقترحها"
+  },
+  "bp_dont_offer": {
+    "message": "عدم عرض إيقاف مدير كلمات السر في المتصفح مرة أخرى"
   },
   "pitch_skip_step": {
     "message": "تخطّي هذه الخطوة في المرة القادمة"
@@ -1726,6 +2082,15 @@
   },
   "error_code_gone": {
     "message": "لم يعد رمز التحقق هذا محفوظًا."
+  },
+  "error_login_has_code": {
+    "message": "أصبح لبيانات الدخول هذه رمز آخر."
+  },
+  "error_setup_gone": {
+    "message": "انتهت صلاحية هذا الإعداد. أعد تحميل الصفحة وحاول مجددًا."
+  },
+  "error_copy": {
+    "message": "تعذر النسخ. حاول مجددًا."
   },
   "error_card_gone": {
     "message": "لم تعد هذه البطاقة محفوظة."

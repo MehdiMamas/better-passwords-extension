@@ -1,6 +1,7 @@
 import { type ChildProcess, execSync, spawn } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +14,15 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type BrowserContext, test as base, chromium, expect, type Frame, type Page } from "@playwright/test";
+import {
+  type BrowserContext,
+  test as base,
+  chromium,
+  expect,
+  type Frame,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import type { VaultEntry } from "../../../../packages/fake-helper/src/fake-helper.ts";
 import type { FakeStrongboxOptions } from "../../../../packages/fake-strongbox/src/fake-strongbox.ts";
 import { BRIDGE_HOST, COMPANION_HOST, EXTENSION_ID, STRONGBOX_HOST } from "../../src/config.ts";
@@ -23,6 +32,21 @@ process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 
 export const PAIRING_CODE = "246810";
 const extensionPath = resolve(import.meta.dirname, "../../.output/chrome-mv3");
+
+/**
+ * The built extension with its optional "privacy" permission given from the start, in `dir`: the
+ * browser's own question about it is a native window, which Playwright can't answer.
+ */
+function withPrivacyPermission(dir: string): string {
+  const copy = join(dir, "extension");
+  cpSync(extensionPath, copy, { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(copy, "manifest.json"), "utf8"));
+  manifest.permissions.push("privacy");
+  manifest.optional_permissions = manifest.optional_permissions.filter((p: string) => p !== "privacy");
+  writeFileSync(join(copy, "manifest.json"), JSON.stringify(manifest));
+  return copy;
+}
+
 const fakeHelper = resolve(import.meta.dirname, "../../../../packages/fake-helper/src/main.ts");
 const fakeCompanion = resolve(import.meta.dirname, "../../../../packages/fake-helper/src/companion-main.ts");
 const fakeAfproxy = resolve(import.meta.dirname, "../../../../packages/fake-strongbox/src/afproxy.ts");
@@ -198,6 +222,8 @@ type Fixtures = {
   strongbox: StrongboxSetup | undefined;
   /** The companion app can show Apple's Hide My Email sheet (see sheetOf); it can't by default. */
   sheet: boolean;
+  /** The optional "privacy" permission is given from the start (see withPrivacyPermission); not by default. */
+  privacyAllowed: boolean;
   /** Runs the setup (registers the fake helper) while the browser is open. */
   runSetup: () => void;
   /** Runs the setup in a browser macOS blocks; see registerBlockedHelper. */
@@ -208,6 +234,8 @@ type Fixtures = {
   popupUrl: string;
   /** Search URLs of the requests to open the Passwords app that reached the fake helper. */
   passwordsAppLaunches: () => string[];
+  /** The authenticator setups the Passwords app was asked to add. */
+  codeSetups: () => string[];
   /** How many passwords the fake helper was asked for (each one may cost a Touch ID). */
   passwordReads: () => number;
   /** Logins the fake helper saved (after the simulated "Save password?" prompt). */
@@ -215,15 +243,39 @@ type Fixtures = {
 };
 
 /**
+ * Clicks `target` in one of our frames (a menu, a card), where the click may close the frame. Playwright
+ * then sometimes waits for the click's answer from the closed frame until the test times out, so the
+ * frame closing counts as clicked; what the click did is for the test to check.
+ */
+export async function clickIn(frame: Frame, target: Locator): Promise<void> {
+  const page = frame.page();
+  let detached = (_: Frame) => {};
+  const closed = new Promise<void>((done) => {
+    detached = (gone) => gone === frame && done();
+  });
+  page.on("framedetached", detached);
+  const click = target.click();
+  // left waiting, it fails once the page closes
+  click.catch(() => {});
+  try {
+    await Promise.race([click, closed]);
+  } finally {
+    page.off("framedetached", detached);
+  }
+}
+
+/**
  * Clicks an item in the menu like a person would. The menu ignores clicks until it has been
  * visibly on screen for 300 ms (clickjacking guard), and that clock restarts when the menu
- * re-renders, e.g. after unlocking.
+ * re-renders, e.g. after unlocking. The menu's tab comes to the front first, as a person would have
+ * it: Chromium on Linux draws a covered tab once a second, so its menu isn't on screen long enough.
  */
 export async function choose(menu: Frame, text: string): Promise<void> {
+  await menu.page().bringToFront();
   const item = menu.getByText(text);
   await expect(item).toBeVisible();
   await menu.page().waitForTimeout(500);
-  await item.click();
+  await clickIn(menu, item);
 }
 
 /**
@@ -379,8 +431,9 @@ export const test = base.extend<Fixtures, { siteUrl: string }>({
   vaultEntries: [undefined, { option: true }],
   strongbox: [undefined, { option: true }],
   sheet: [false, { option: true }],
+  privacyAllowed: [false, { option: true }],
   context: async (
-    { companion, declineSaves, companionEmails, browserArgs, setUp, vaultEntries, strongbox, sheet },
+    { companion, declineSaves, companionEmails, browserArgs, setUp, vaultEntries, strongbox, sheet, privacyAllowed },
     use,
   ) => {
     const dir = profileWithFakeHelper(companion, declineSaves, companionEmails, vaultEntries, setUp, strongbox, sheet);
@@ -392,9 +445,10 @@ export const test = base.extend<Fixtures, { siteUrl: string }>({
           app = spawnStrongbox(dir);
         }, 100)
       : undefined;
+    const extension = privacyAllowed ? withPrivacyPermission(dir) : extensionPath;
     const context = await chromium.launchPersistentContext(join(dir, "profile"), {
       channel: "chromium",
-      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`, ...browserArgs],
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...browserArgs],
     });
     profileDirs.set(context, dir);
     await backgroundReady(context);
@@ -423,6 +477,9 @@ export const test = base.extend<Fixtures, { siteUrl: string }>({
   },
   passwordsAppLaunches: async ({ context }, use) => {
     await use(() => helperLog(context, "launch").map((entry) => entry.url as string));
+  },
+  codeSetups: async ({ context }, use) => {
+    await use(() => helperLog(context, "code-setup").map((entry) => entry.uri as string));
   },
   passwordReads: async ({ context }, use) => {
     await use(() => helperLog(context, "password-read").length);

@@ -7,6 +7,7 @@
 [![License: MIT](https://img.shields.io/github/license/fanckush/better-passwords-extension)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-informational)](#setup)
 [![Windows 10+](https://img.shields.io/badge/Windows-10%2B-informational)](#on-windows)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/fanckush)
 
 **Better password autofill for Chromium and Firefox based browsers. Works with Apple Passwords, Bitwarden and Strongbox (beta).**
 
@@ -31,7 +32,7 @@ Visit [betterpasswords.app](https://betterpasswords.app) for an interactive dumm
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img src="docs/images/screenshot-light.png" width="856" alt="Better Passwords suggesting saved Apple Passwords logins under a sign-in field, with its toolbar popup open">
+  <img src="docs/images/screenshot-light.png" width="856" alt="Better Passwords suggesting saved Apple Passwords and Bitwarden logins under a sign-in field, with its toolbar popup open">
 </picture>
 
 ## Features
@@ -55,7 +56,7 @@ Visit [betterpasswords.app](https://betterpasswords.app) for an interactive dumm
 
 Or manually download `better-passwords-<version>-chrome.zip` from the [latest release](https://github.com/fanckush/better-passwords-extension/releases/latest), unzip it, open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**. Manual installs don't support auto updates (similar steps for FF)
 
-Once installed, a setup tab opens and asks which password manager you use. You can add more later from the toolbar popup (**Manage…**).
+Once installed, a setup tab opens and asks which password manager you use. You can add more later from the toolbar popup (Settings, then **Manage…**).
 
 ### Apple Passwords
 
@@ -69,7 +70,7 @@ curl -fsSL https://github.com/fanckush/better-passwords-extension/raw/main/scrip
 
 The script writes one small file per browser that lets the extension reach Apple's built-in password helper, and nothing else. [Read it](scripts/setup-mac.sh), or add `-s -- --dry-run` after `sh` to see what it would write without changing anything. To undo, use `-s -- --uninstall`.
 
-btwThe setup connects Chrome, Brave, Brave Origin, Edge, Vivaldi, Arc, Dia, Helium, Crest, Ardia, Yab, Stedding, Cra, ego lite, Phi, Comet, Aside, ChatGPT, Search, Orion, Chromium, Firefox and Zen. Yab, Stedding, Cra and ChatGPT can't use Apple Passwords yet: macOS stops them from starting Apple's helper. They'll work as soon as that changes. Using another browser? [Ask for it](https://github.com/fanckush/better-passwords-extension/issues/new?template=browser.yml).
+The setup connects Chrome, Brave, Brave Origin, Edge, Vivaldi, Arc, Dia, Helium, Crest, Ardia, Yab, Stedding, Cra, ego lite, Phi, Comet, Aside, ChatGPT, Search, Orion, Chromium, Firefox and Zen. Yab, Stedding, Cra and ChatGPT can't use Apple Passwords yet: macOS stops them from starting Apple's helper. They'll work as soon as that changes. Using another browser? [Ask for it](https://github.com/fanckush/better-passwords-extension/issues/new?template=browser.yml).
 
 #### On Windows
 
@@ -85,7 +86,7 @@ The script lets the extension reach the password helper that comes with iCloud f
 
 Choose **Bitwarden** in the setup tab, pick your server (bitwarden.com, bitwarden.eu, or self-hosted with its address) and sign in with your email and master password. If your account uses two-step login, enter the code from your authenticator app or email. Other two-step methods aren't supported yet.
 
-After that, unlock with your master password from the toolbar popup. Better Passwords keeps your vault encrypted on your device, like Bitwarden's own extension does, and locks when you quit the browser or your computer locks (you can change both in the popup). What it sends to your Bitwarden server is in [PRIVACY.md](PRIVACY.md), and how it keeps your vault key safe is in the [threat model](docs/threat-model.md#bitwarden).
+After that, unlock with your master password from the toolbar popup. Better Passwords keeps your vault encrypted on your device, like Bitwarden's own extension does, and locks when you quit the browser or your computer locks (you can change both on the account's page in the popup). What it sends to your Bitwarden server is in [PRIVACY.md](PRIVACY.md), and how it keeps your vault key safe is in the [threat model](docs/threat-model.md#bitwarden).
 
 ### Strongbox (beta)
 
@@ -94,6 +95,10 @@ On a Mac with [Strongbox](https://strongboxsafe.com) Pro, turn on **Browser Auto
 Strongbox stays in charge: you unlock in its own window, it locks by its own settings, and nothing of your vault is kept in the browser. New logins are saved to Strongbox; a changed password can't be updated from the browser, so you copy it and paste it in Strongbox. This is new and hasn't been tried with every Strongbox setup yet: if something doesn't work, please [open an issue](https://github.com/fanckush/better-passwords-extension/issues). How it works is in [docs/strongbox.md](docs/strongbox.md).
 
 Using another password manager? [Ask for it](https://github.com/fanckush/better-passwords-extension/issues/new?template=password-manager.yml).
+
+## Support
+
+Better Passwords is free. If it's useful to you, you can support it on [GitHub Sponsors](https://github.com/sponsors/fanckush).
 
 ## Contributing
 

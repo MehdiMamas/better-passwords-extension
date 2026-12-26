@@ -1,3 +1,4 @@
+import type { ScriptPublicPath } from "wxt/utils/inject-script";
 import { APPLE_PROVIDER, appleDefaultSettings } from "@/src/accounts/apple/account.ts";
 import { createAppleAccount } from "@/src/accounts/apple/index.ts";
 import {
@@ -24,14 +25,18 @@ import { ICloudAliases } from "@/src/aliases/icloud/provider.ts";
 import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
+import { CodeSetups, type CodeSetupsState } from "@/src/background/code-setups.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
 import { loneLogin } from "@/src/background/fill-on-load.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
+import { LastUsed } from "@/src/background/last-used.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
+import { applyBrowserPasswordsOff, browserPasswordsOff } from "@/src/browser-passwords.ts";
 import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
+import type { PageSetups } from "@/src/codes/read-page.ts";
 import { Companion } from "@/src/companion.ts";
 import { fillCredentials } from "@/src/fill.ts";
 import { t } from "@/src/i18n.ts";
@@ -42,6 +47,7 @@ import {
   type ContentMessage,
   DEFAULT_SETTINGS,
   type Envelope,
+  type FromMenuOrPopup,
   LEGACY_ACCOUNT_SETTINGS,
   type MenuHostEvent,
   type MenuHostOp,
@@ -49,6 +55,7 @@ import {
   type NewPasswordContext,
   type NewPasswordResult,
   POPUP_PORT,
+  type ReportOpening,
   type Request,
   type Settings,
   type SignInFor,
@@ -60,6 +67,11 @@ import { PasskeyRequests } from "@/src/passkeys/requests.ts";
 import { usePasskeyScripts } from "@/src/passkeys/scripts.ts";
 import type { Suggestion } from "@/src/passwords/generate.ts";
 import { platform } from "@/src/platform.ts";
+import { reportConsent } from "@/src/report/consent.ts";
+import { didNothing, fillOf, LastFills, resultOf, type StoredFills } from "@/src/report/last-fill.ts";
+import { previewFrames, REPORT_FRAME_SCRIPT, type ReportDeps, sendReport } from "@/src/report/send.ts";
+import { type SentReport, SentReports } from "@/src/report/sent.ts";
+import type { ReportedFrame } from "@/src/report/types.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { SaveCards } from "@/src/saving/save-cards.ts";
@@ -76,6 +88,8 @@ import {
 } from "@/src/url-policy.ts";
 
 const KEEP_ALIVE = "keep-alive";
+/** Reads the authenticator setups a frame shows (entrypoints/code-setups.ts). */
+const CODE_SETUPS_SCRIPT = "/code-setups.js" as ScriptPublicPath;
 /** Looks daily at whether the icloud.com sign-in is due a renewal (see ICloudAliases.renewIfDue). */
 const RENEW_ICLOUD = "renew-icloud";
 
@@ -196,6 +210,7 @@ export default defineBackground(() => {
     else {
       unlockedAccounts.delete(account.id);
       memory.forgetAll();
+      void codeSetups.locked(account.id);
     }
     tellMenus({ type: "accounts-changed", unlocked: accounts.anyUnlocked });
   });
@@ -219,14 +234,35 @@ export default defineBackground(() => {
   // An account that can't be used in this browser (for Apple, macOS blocks its helper here) marks
   // the toolbar button; the popup explains
   const action = toolbarAction();
-  let badged = false;
+  let unavailable = false;
+  // a page the user reported is fixed in this version, which the popup hasn't said yet
+  let fixedNews = false;
+  let badge = "";
+  const showBadge = () => {
+    const text = unavailable ? "!" : fixedNews ? "✓" : "";
+    if (text === badge) return;
+    badge = text;
+    void action?.setBadgeText({ text });
+    if (text) void action?.setBadgeBackgroundColor({ color: unavailable ? "#e8a33d" : "#30a14e" });
+  };
   accounts.onChange(() => {
-    const unavailable = accounts.all.some(({ status }) => status.state === "unavailable");
-    if (unavailable === badged) return;
-    badged = unavailable;
-    void action?.setBadgeText({ text: unavailable ? "!" : "" });
-    if (unavailable) void action?.setBadgeBackgroundColor({ color: "#e8a33d" });
+    unavailable = accounts.all.some(({ status }) => status.state === "unavailable");
+    showBadge();
   });
+
+  // The reports sent from here, to say when an update fixes one (docs/reports.md)
+  const SENT_REPORTS = "sentReports";
+  const sentReports = new SentReports({
+    load: async () => (await browser.storage.local.get(SENT_REPORTS))[SENT_REPORTS] as SentReport[] | undefined,
+    save: (sent) => browser.storage.local.set({ [SENT_REPORTS]: sent }),
+  });
+  void sentReports
+    .news()
+    .then((news) => {
+      fixedNews = news;
+      showBadge();
+    })
+    .catch(() => {});
 
   // A fresh install that can't reach an account yet opens the setup page (where the user picks a
   // password manager), so nobody has to find the toolbar button first; so does one that can't be
@@ -237,8 +273,8 @@ export default defineBackground(() => {
     if (!accounts.all.every(unlockable)) await openSetupPage();
   });
 
-  function openSetupPage() {
-    return browser.tabs.create({ url: browser.runtime.getURL("/setup.html") });
+  function openSetupPage(step: "" | "#browser-passwords" = "") {
+    return browser.tabs.create({ url: browser.runtime.getURL(`/setup.html${step}`) });
   }
 
   // A downloaded version installs when that loses nothing: right away while locked, else once the
@@ -306,6 +342,17 @@ export default defineBackground(() => {
     if (sites.length > 0) void injectContentScripts(sites).catch(() => {});
   });
   browser.permissions.onRemoved.addListener(() => void insecureHosts.permissionsRemoved());
+  // "privacy" is asked for only to turn the browser's own password manager off: done here too, as the
+  // popup that asked may have closed under the browser's prompt
+  browser.permissions.onAdded.addListener(({ permissions = [] }) => {
+    if ((permissions as string[]).includes("privacy")) {
+      void applyBrowserPasswordsOff().then(syncBrowserPasswords);
+    }
+  });
+  browser.permissions.onRemoved.addListener(({ permissions = [] }) => {
+    if ((permissions as string[]).includes("privacy")) void syncBrowserPasswords();
+  });
+  void syncBrowserPasswords();
 
   // For trying the update flow in a local build: WXT_SIMULATE_UPDATE=9.9.9 announces that version
   // on the first unlock, once per profile; "installing" it restarts the extension as it is.
@@ -415,10 +462,74 @@ export default defineBackground(() => {
     kind: FieldKind,
     unsure = false,
     signIn = false,
+    setup = false,
   ): Promise<AutofillStatus> {
+    if (kind === "one-time-code" && setup) await readCodeSetups(caller);
     const status = await offers.forField(caller.tabId, caller.url, kind, unsure, signIn);
     if (status.show === "none") return status;
     return { ...status, nonce: nonces.issue(caller.tabId, caller.frameId) };
+  }
+
+  // The authenticator setups pages show (docs/adding-codes.md), in memory only
+  const CODE_SETUPS = "codeSetups";
+  const codeSetups = new CodeSetups({
+    accounts,
+    load: async () => (await browser.storage.session.get(CODE_SETUPS))[CODE_SETUPS] as CodeSetupsState | undefined,
+    save: (state) => browser.storage.session.set({ [CODE_SETUPS]: state }),
+  });
+
+  /** What these frames of the tab show, read by a script put in them for it. */
+  async function pageSetups(tabId: number, frameIds: number[]): Promise<PageSetups[]> {
+    if (frameIds.length === 0) return [];
+    const results = await browser.scripting.executeScript({
+      target: { tabId, frameIds },
+      files: [CODE_SETUPS_SCRIPT],
+    });
+    return results.map((frame) => frame.result as PageSetups | null | undefined).filter((found) => found != null);
+  }
+
+  /**
+   * Looks for setups in the frame whose code field the user is in: only a frame of the site the
+   * tab's fills are for. Another site's could offer its own code for this one's logins.
+   */
+  async function readCodeSetups({ tabId, frameId, url }: Caller & { kind: "content-script" }) {
+    if (!(await getSettings()).oneTimeCodes) return;
+    const page = await tabUrl(tabId);
+    if (!page || fillableUrl(url)?.origin !== page.origin) return;
+    await codeSetups.found(tabId, page, await pageSetups(tabId, [frameId]).catch(() => []));
+  }
+
+  /** Puts a code's digits in the field: the menu's, or from the popup the page's. */
+  async function fillDigits(tabId: number, nonce: string | undefined, origin: string, code: string): Promise<string> {
+    if (nonce !== undefined) {
+      const reply = (await relay(tabId, { type: "menu-fill-one-time-code", nonce, origin, code }).catch(
+        () => undefined,
+      )) as { result: string } | undefined;
+      return reply?.result ?? "menu-hidden";
+    }
+    for (const frameId of await pageFrames(tabId)) {
+      const reply = (await relay(tabId, { type: "fill-one-time-code", origin, code }, frameId).catch(
+        () => undefined,
+      )) as { result: string } | undefined;
+      if (reply && reply.result !== "no-fields") return reply.result;
+    }
+    return "no-fields";
+  }
+
+  /** Whether the menu `nonce` is really there to be seen. A hidden or covered one was never chosen from. */
+  async function menuVisible(tabId: number, nonce: string): Promise<boolean> {
+    return (await relay(tabId, { type: "menu-visible", nonce }).catch(() => false)) === true;
+  }
+
+  /** For a request about a setup: its tab and page, once the menu it's from (if any) is known to be seen. */
+  async function setupRequest(caller: Caller, request: FromMenuOrPopup) {
+    const tabId = tabOf(caller, request.tabId);
+    // the menu always says which it is: only the popup may leave it out
+    const nonce = caller.kind === "page" && caller.menu ? (request.nonce ?? "") : undefined;
+    if (nonce !== undefined && !(await menuVisible(tabId, nonce))) throw new Error(t("menu_hidden_nothing_filled"));
+    const url = await tabUrl(tabId);
+    if (!url) throw new Error(t("menu_couldnt_fill"));
+    return { tabId, url, nonce };
   }
 
   // What each tab's pages sent, filled and chose, until the page moves on (see TabMemory)
@@ -444,10 +555,14 @@ export default defineBackground(() => {
     memory.tabClosed(tabId);
     nonces.tabClosed(tabId);
     signInFrames.delete(tabId);
+    void codeSetups.tabMoved(tabId);
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
     void memory.tabUpdated(tabId, change);
-    if (change.url) signInFrames.delete(tabId);
+    if (change.url) {
+      signInFrames.delete(tabId);
+      void codeSetups.tabMoved(tabId, change.url);
+    }
   });
 
   async function newPasswordContext(tabId: number, nonce: string): Promise<NewPasswordContext> {
@@ -518,10 +633,18 @@ export default defineBackground(() => {
   }
   void getSettings().then((settings) => syncHideMyEmail(settings.hideMyEmail));
 
+  // The login last filled on each site, listed first (docs/last-used.md)
+  const lastUsed = new LastUsed({
+    load: async () => (await browser.storage.local.get("lastUsedLogins")).lastUsedLogins,
+    save: (entries) => browser.storage.local.set({ lastUsedLogins: entries }),
+  });
+
   // What fields' menus offer (see MenuOffers)
   const offers = new MenuOffers({
     accounts,
     memory,
+    lastUsed,
+    setups: codeSetups,
     settings: getSettings,
     companion,
     aliases,
@@ -549,6 +672,78 @@ export default defineBackground(() => {
     },
   });
 
+  // "Report this page" in the popup (docs/reports.md)
+  // How each tab's last fill ended, for a report of its page (see last-fill.ts)
+  const LAST_FILLS = "lastFills";
+  const lastFills = new LastFills({
+    load: async () => (await browser.storage.session.get(LAST_FILLS))[LAST_FILLS] as StoredFills | undefined,
+    save: (fills) => browser.storage.session.set({ [LAST_FILLS]: fills }),
+  });
+  browser.tabs.onRemoved.addListener((tabId) => void lastFills.tabClosed(tabId).catch(() => {}));
+
+  /** Notes how a request that fills something ended, in the tab it filled. */
+  async function noteFill(request: Request, caller: Caller, outcome: { value: unknown } | { error: unknown }) {
+    const fill = fillOf(request as { type: string; nonce?: unknown });
+    const tabId = caller.tabId ?? (request as { tabId?: unknown }).tabId;
+    if (!fill || typeof tabId !== "number") return;
+    const url = await tabUrl(tabId).catch(() => undefined);
+    if (url) await lastFills.record(tabId, url.origin, { ...fill, result: resultOf(outcome) });
+  }
+
+  const reports: ReportDeps = {
+    address: async (tabId) => (await browser.tabs.get(tabId)).url,
+    frames: async (tabId) =>
+      (await browser.scripting.executeScript({ target: { tabId, allFrames: true }, files: [REPORT_FRAME_SCRIPT] }))
+        .map((frame) => frame.result as ReportedFrame | null | undefined)
+        .filter((frame) => frame != null),
+    state: async () => {
+      const { inlineMenu, minimalMode } = await getSettings();
+      return {
+        suggestions: inlineMenu ? (minimalMode ? "icon" : "on") : "off",
+        unlocked: (await accounts.views()).some((account) => account.state === "unlocked"),
+      };
+    },
+    lastFill: (tabId, address) => lastFills.forReport(tabId, address),
+    // (text/plain: no preflight where the user took our access to sites away)
+    post: async (url, body, signal) => {
+      const headers = { "Content-Type": "text/plain" };
+      const response = await fetch(url, { method: "POST", body, signal, credentials: "omit", headers });
+      // (arrived all the same, if its answer can't be read)
+      return { ok: response.ok, status: response.status, answer: await response.text().catch(() => "") };
+    },
+  };
+
+  /** Sends a report and remembers it here. True if the popup will be able to say when it's fixed. */
+  async function report(ask: Parameters<typeof sendReport>[1]): Promise<boolean> {
+    const { url } = await browser.tabs.get(ask.tabId);
+    const id = await sendReport(reports, ask);
+    if (!id || !url || !URL.canParse(url)) return false;
+    return sentReports.add(id, new URL(url).hostname).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  // Right-clicking a field offers to report it: the click puts the user in it, which the report says
+  const REPORT_FIELD = "report-field";
+  browser.runtime.onInstalled.addListener(() => {
+    void browser.contextMenus
+      .removeAll()
+      .then(() =>
+        browser.contextMenus.create({
+          id: REPORT_FIELD,
+          title: t("report_field"),
+          contexts: ["editable"],
+          documentUrlPatterns: ["https://*/*", "http://*/*"],
+        }),
+      )
+      .catch(() => {});
+  });
+  // (right in the click: Firefox opens the popup only while handling one)
+  browser.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
+    if (menuItemId === REPORT_FIELD && tab?.id !== undefined) void askToReport({ tabId: tab.id }).catch(() => {});
+  });
+
   // Hide My Email goes off with what it needs: Firefox's data permissions, or access to icloud.com
   browser.permissions.onRemoved.addListener(() => {
     void hasHideMyEmailConsent().then(async (allowed) => {
@@ -569,7 +764,9 @@ export default defineBackground(() => {
     });
   }
   browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== HME_CONSENT_PORT || port.sender?.url !== browser.runtime.getURL("/popup.html")) return;
+    if (port.name !== HME_CONSENT_PORT || port.sender?.url?.split("?")[0] !== browser.runtime.getURL("/popup.html")) {
+      return;
+    }
     const ask = consentAsk;
     // closed: allowed, declined or dismissed, the menu shows what it now can
     port.onDisconnect.addListener(() => {
@@ -638,8 +835,10 @@ export default defineBackground(() => {
     name: (account) => saving.destination(account, "passkey").name,
   });
   browser.tabs.onRemoved.addListener((tabId) => passkeys.tabGone(tabId));
-  browser.tabs.onUpdated.addListener((tabId, change) => {
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.url) passkeys.tabGone(tabId);
+    // a sign-in that redirects again after the card showed: the card comes along (see SaveCards)
+    if (change.status === "complete") saveCards.pageLoaded(tabId, tab.url);
   });
 
   // The page script is in pages only while an account's passkeys are used (see usePasskeyScripts)
@@ -688,18 +887,32 @@ export default defineBackground(() => {
     });
   }
 
+  /** What the popup is about to open for (see popup-intent). */
+  let reportAsk: (ReportOpening & { at: number }) | undefined;
+
+  /** Opens the popup to report a page, or to say how a report ended whose popup closed under it. */
+  async function askToReport(opening: ReportOpening) {
+    reportAsk = { ...opening, at: Date.now() };
+    // (a small window is given it in its address, and may be opened again later)
+    const query = new URLSearchParams({ report: JSON.stringify(opening) });
+    await openPopupFor(String(query), 560, () => {
+      reportAsk = undefined;
+    });
+  }
+
   /** Opens the popup; where it can't open by itself (Firefox, no click), a small window with `query`. */
-  async function openPopupFor(query: string) {
+  async function openPopupFor(query: string, height = 300, asWindow = () => {}) {
     try {
       const action = toolbarAction() as { openPopup?: () => Promise<void> } | undefined;
       if (!action?.openPopup) throw new Error("no openPopup");
       await action.openPopup();
     } catch {
+      asWindow();
       await browser.windows.create({
         type: "popup",
         url: browser.runtime.getURL(`/popup.html?${query}`),
         width: 360,
-        height: 280,
+        height,
       });
     }
   }
@@ -727,7 +940,7 @@ export default defineBackground(() => {
           `/popup.html?unlock=${encodeURIComponent(account)}${only ? "&only=1" : ""}${typeInstead ? "&type=1" : ""}`,
         ),
         width: 360,
-        height: 280,
+        height: 440,
       });
     }
   }
@@ -768,9 +981,9 @@ export default defineBackground(() => {
       // another panel is open, or the window lost focus meanwhile
       await browser.windows.create({
         type: "popup",
-        url: browser.runtime.getURL("/popup.html"),
+        url: browser.runtime.getURL("/popup.html?consent=1"),
         width: 360,
-        height: 260,
+        height: 280,
       });
     }
   }
@@ -778,6 +991,13 @@ export default defineBackground(() => {
   /** No iCloud+: turn Hide My Email and its hint off, so email fields stop offering it. */
   async function withoutICloudPlus() {
     await saveSettings({ hideMyEmail: false, hideMyEmailHint: false });
+  }
+
+  /** Tells the content scripts whether the browser's own password manager is off; then the menu needn't offer it. */
+  async function syncBrowserPasswords() {
+    const off = await browserPasswordsOff().catch(() => false);
+    if (off === (await getSettings()).browserPasswordsOff) return;
+    await saveSettings({ browserPasswordsOff: off, ...(off ? { browserFillHint: false } : {}) });
   }
 
   async function saveSettings(changes: Partial<Settings>): Promise<Settings> {
@@ -850,9 +1070,15 @@ export default defineBackground(() => {
     if (caller.kind === "icloud-sign-in") return isICloudTab(caller.tabId);
     if (caller.kind === "content-script") {
       if (request.type === "autofill-status")
-        return autofillStatus(caller, request.kind, request.unsure, request.signIn);
+        return autofillStatus(caller, request.kind, request.unsure, request.signIn, request.setup);
       if (request.type === "fill-on-load") return fillOnLoad(caller);
-      if (request.type === "menu-icons") return offers.icons(caller.tabId, caller.url, request.fields);
+      if (request.type === "menu-icons") {
+        const { fields } = request;
+        if (fields.some(({ kind, setup }) => kind === "one-time-code" && setup) && (await getSettings()).minimalMode) {
+          await readCodeSetups(caller);
+        }
+        return offers.icons(caller.tabId, caller.url, fields);
+      }
       const { tabId } = caller;
       const hostname = fillableUrl(caller.url)?.hostname;
       if (request.type === "generated-username") {
@@ -1012,6 +1238,7 @@ export default defineBackground(() => {
       }
       case "remove-account":
         await accounts.remove(request.account);
+        await lastUsed.forget(request.account).catch(() => {});
         {
           // its kinds go back to the first account in order, which the save card names
           const settings = await getSettings();
@@ -1079,6 +1306,50 @@ export default defineBackground(() => {
         if (result !== "filled") unlink();
         return { result };
       }
+      case "report-page": {
+        const { tabId, problem, note, details, frames } = request;
+        // without the page there's nothing to ask for in Firefox, so nothing it would ask for goes
+        const allowed = frames ? await reportConsent() : "already";
+        if (!allowed) throw new Error(t("report_failed"));
+        const bare = import.meta.env.FIREFOX && !frames;
+        // Firefox may have closed the popup to ask: the user still hears how it went
+        const tellAnyway = (outcome: "sent" | "failed", followed = false) => {
+          if (allowed === "now" && openPopups === 0) void askToReport({ tabId, outcome, followed }).catch(() => {});
+        };
+        try {
+          const followed = await report({ tabId, problem, note, details, frames, bare });
+          tellAnyway("sent", followed);
+          return { followed };
+        } catch (error) {
+          tellAnyway("failed");
+          throw error;
+        }
+      }
+      case "report-preview":
+        return previewFrames(reports, request.tabId);
+      case "report-news": {
+        const { tabId } = request;
+        const address = tabId === undefined ? undefined : (await browser.tabs.get(tabId)).url;
+        const site = address && URL.canParse(address) ? new URL(address).hostname : undefined;
+        const [fixed, waiting, lastFill] = await Promise.all([
+          sentReports.fixed(),
+          site ? sentReports.waiting(site) : undefined,
+          tabId === undefined ? undefined : lastFills.forReport(tabId, address),
+        ]);
+        if (fixed.length > 0) {
+          await sentReports.seen();
+          fixedNews = false;
+          showBadge();
+        }
+        return { fixed, ...(waiting ? { waiting } : {}), failedFill: didNothing(lastFill) };
+      }
+      case "dismiss-fixed-report":
+        await sentReports.dismiss(request.site);
+        return null;
+      case "open-report":
+        // (the menu's own tab, whatever it says)
+        if (caller.tabId !== undefined) await askToReport({ tabId: caller.tabId, problem: "no-fill" });
+        return null;
       case "bank-connections":
         return bankConnections.views(request.tabId);
       case "fill-bank-connection":
@@ -1095,32 +1366,51 @@ export default defineBackground(() => {
       case "fill-one-time-code": {
         const tabId = tabOf(caller, request.tabId);
         const { origin, code } = await offers.oneTimeCodeDigits(tabId, request.id);
-        for (const frameId of await pageFrames(tabId)) {
-          const reply = (await relay(tabId, { type: "fill-one-time-code", origin, code }, frameId).catch(
-            () => undefined,
-          )) as { result: string } | undefined;
-          if (reply && reply.result !== "no-fields") return { result: reply.result };
-        }
-        return { result: "no-fields" };
+        return { result: await fillDigits(tabId, undefined, origin, code) };
       }
       case "copy-one-time-code": {
         return { code: (await offers.oneTimeCodeDigits(request.tabId, request.id)).code };
       }
       case "fill-one-time-code-from-menu": {
         const tabId = tabOf(caller);
-        // a hidden or covered menu was never really chosen from: no Touch ID for it
-        const visible = (await relay(tabId, { type: "menu-visible", nonce: request.nonce }).catch(
-          () => false,
-        )) as boolean;
-        if (!visible) return { result: "menu-hidden" };
+        // no Touch ID for a menu nobody sees
+        if (!(await menuVisible(tabId, request.nonce))) return { result: "menu-hidden" };
         const { origin, code } = await offers.oneTimeCodeDigits(tabId, request.id);
-        const reply = (await relay(tabId, {
-          type: "menu-fill-one-time-code",
-          nonce: request.nonce,
-          origin,
-          code,
-        })) as { result: string } | undefined;
-        return { result: reply?.result ?? "menu-hidden" };
+        return { result: await fillDigits(tabId, request.nonce, origin, code) };
+      }
+      case "add-code": {
+        const { tabId, url, nonce } = await setupRequest(caller, request);
+        const digits = await codeSetups.add(tabId, url, request);
+        const result = await fillDigits(tabId, nonce, url.origin, digits);
+        await codeSetups.filled(tabId, request.setup);
+        return { result };
+      }
+      case "add-code-in-app": {
+        const { tabId, url } = await setupRequest(caller, request);
+        await codeSetups.handOver(tabId, url, request);
+        return null;
+      }
+      case "fill-added-code": {
+        const { tabId, url, nonce } = await setupRequest(caller, request);
+        const digits = await codeSetups.confirmed(tabId, url, request.setup);
+        return { result: await fillDigits(tabId, nonce, url.origin, digits) };
+      }
+      case "copy-setup-key": {
+        const { tabId, url } = await setupRequest(caller, request);
+        return { key: await codeSetups.copyable(tabId, url, request) };
+      }
+      case "find-code-setups": {
+        const { tabId } = request;
+        const page = await tabUrl(tabId);
+        if (!page || !(await getSettings()).oneTimeCodes) return { unreadable: false };
+        const found = await pageSetups(tabId, await pageFrames(tabId)).catch(() => []);
+        await codeSetups.found(tabId, page, found);
+        const none = found.every(({ uris }) => uris.length === 0);
+        return { unreadable: none && found.some((frame) => frame.unreadable) };
+      }
+      case "give-code-setup": {
+        const page = await tabUrl(request.tabId);
+        return page !== undefined && codeSetups.given(request.tabId, page, request.text);
       }
       case "list-cards":
         tabOf(caller);
@@ -1157,6 +1447,11 @@ export default defineBackground(() => {
         const chosen = passwords?.[request.style];
         if (!passwords || !chosen) throw new Error(t("error_password_expired"));
         return { result: await fillGenerated(tabId, request.nonce, chosen, passwords.account) };
+      }
+      case "filled-password": {
+        const tabId = tabOf(caller);
+        const password = memory.filledPassword(tabId, (await tabUrl(tabId))?.hostname);
+        return password === undefined ? {} : { password };
       }
       case "unconfirmed-passwords": {
         const url = await tabUrl(request.tabId);
@@ -1232,8 +1527,12 @@ export default defineBackground(() => {
         unlockAsk = undefined;
         const confirm = confirmAsk && !confirmAsk.shown ? confirmAsk : undefined;
         if (confirm) confirm.shown = true;
+        const opening = reportAsk && Date.now() - reportAsk.at < CONSENT_ASK_MS ? reportAsk : undefined;
+        reportAsk = undefined;
+        const { at: _, ...report } = opening ?? { at: 0 };
         return {
           hideMyEmailConsent,
+          ...(opening ? { report: report as ReportOpening } : {}),
           ...(confirm ? { confirm: confirm.account } : {}),
           ...(asked
             ? {
@@ -1351,6 +1650,12 @@ export default defineBackground(() => {
       case "open-companion-page":
         // our own page about the app, which links to its download
         await browser.tabs.create({ url: browser.runtime.getURL("/companion.html") });
+        return null;
+      case "open-browser-passwords":
+        await openSetupPage("#browser-passwords");
+        return null;
+      case "browser-passwords-changed":
+        await syncBrowserPasswords();
         return null;
       case "open-setup-page":
         await openSetupPage();
@@ -1470,15 +1775,26 @@ export default defineBackground(() => {
     const url = await tabUrl(tabId);
     if (!url) throw new Error(t("menu_couldnt_fill"));
     const linked = memory.linkedLogin(tabId, url.hostname);
-    const { username } = linked?.ref === ref ? linked : await accounts.login(url, ref);
+    const isLinked = linked?.ref === ref;
+    const { username } = isLinked ? linked : await accounts.login(url, ref);
+    // listed first on the site next time; a login of another site linked to the tab isn't the site's
+    const used = (hostname: string) => {
+      if (!isLinked) void lastUsed.used(hostname, parseRef(ref).account, ref).catch(() => {});
+    };
     const result = await fill(url.origin, username, null);
-    if (result === "filled") memory.loginChosen(tabId, url.hostname, username, ref);
+    if (result === "filled") {
+      memory.loginChosen(tabId, url.hostname, username, ref);
+      used(url.hostname);
+    }
     if (result !== "needs-password") return result;
     // the tab may have moved on meanwhile: the password is for the site it's on now, and only fills there
     const { url: now, credential } = await credentialFor(tabId, ref);
     const filled = await fill(now.origin, username, credential.password);
     // signed in: no reset to save for, but maybe a verification code to fill next
-    if (filled === "filled") memory.signedInWith(tabId, now.hostname, username);
+    if (filled === "filled") {
+      memory.signedInWith(tabId, now.hostname, username);
+      used(now.hostname);
+    }
     return filled;
   }
 
@@ -1531,6 +1847,17 @@ export default defineBackground(() => {
     // the stored accounts are made first (a worker that just started is reading them)
     Promise.all([accounts.ready, insecureHosts.ready])
       .then(() => handle(request, caller))
+      // how a fill ended, for a report of the page (never holding up the answer)
+      .then(
+        (value) => {
+          void noteFill(request, caller, { value }).catch(() => {});
+          return value;
+        },
+        (error: unknown) => {
+          void noteFill(request, caller, { error }).catch(() => {});
+          throw error;
+        },
+      )
       .then(
         (value) => sendResponse({ ok: true, value } satisfies Envelope<unknown>),
         (error: unknown) =>
@@ -1545,7 +1872,12 @@ export default defineBackground(() => {
 });
 
 /** What the content script sends its menu straight (see MenuMessage); Firefox relays it (see tellMenus). */
-const CONTENT_TO_MENU: ReadonlySet<string> = new Set(["menu-filter", "menu-typing", "menu-placement"]);
+const CONTENT_TO_MENU: ReadonlySet<string> = new Set([
+  "menu-filter",
+  "menu-typing",
+  "menu-placement",
+  "menu-browser-filled",
+]);
 
 function hostnameOf(url: string): string | undefined {
   try {

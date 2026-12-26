@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(sem nome de usuário)"
   },
+  "last_used": {
+    "message": "Último uso"
+  },
   "verification_code": {
     "message": "Código de verificação"
   },
@@ -489,14 +492,20 @@
   "popup_account_passkeys_detail": {
     "message": "entrar com elas e salvar novas"
   },
-  "popup_addresses": {
-    "message": "Endereços"
-  },
-  "popup_addresses_detail": {
-    "message": "mostrar um ícone em vez da lista do navegador"
-  },
   "popup_suggestions": {
     "message": "Sugestões"
+  },
+  "popup_settings": {
+    "message": "Ajustes"
+  },
+  "popup_what_to_suggest": {
+    "message": "O que sugerir"
+  },
+  "popup_browser_suggestions": {
+    "message": "Sugestões do navegador"
+  },
+  "popup_passkeys_addresses": {
+    "message": "Chaves de acesso e endereços"
   },
   "popup_saved_passwords": {
     "message": "Senhas salvas"
@@ -597,17 +606,6 @@
   "popup_touch_id_unlock_first": {
     "message": "desbloqueie o Bitwarden para ativar"
   },
-  "popup_touch_id_for": {
-    "message": "Touch ID para $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Touch ID para o Bitwarden"
-  },
   "popup_open_companion": {
     "message": "Abrir o app…"
   },
@@ -643,6 +641,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "Adicionar código de verificação"
+  },
+  "code_add_link": {
+    "message": "Adicionar um código de verificação…"
+  },
+  "code_add_in": {
+    "message": "Adicionar no $ACCOUNT$…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "Novo login no $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "Adicionando…"
+  },
+  "code_added_in": {
+    "message": "Adicionou no $ACCOUNT$?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "Preencher código"
+  },
+  "code_open_again": {
+    "message": "Abrir $ACCOUNT$ de novo",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "Copiar chave de configuração"
+  },
+  "code_copy_again": {
+    "message": "Copiar chave de configuração de novo"
+  },
+  "code_paste_in": {
+    "message": "Para colar no $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "Remover código no $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$ já tem um código",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "Substituir código de verificação…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$ já tem um código. A substituição não pode ser desfeita.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "Substituir"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$ precisa da sua senha principal no $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "Desbloquear $ACCOUNT$ para adicionar um código",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "Desbloquear de novo para ver códigos novos"
+  },
+  "code_setup_key": {
+    "message": "Chave de configuração"
+  },
+  "code_paste_hint": {
+    "message": "Copie a chave de configuração que $SITE$ mostra perto do código QR e cole-a aqui.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "Isso não é uma chave de configuração."
+  },
+  "code_no_field": {
+    "message": "Esta página não tem um campo para código de verificação."
   },
   "this_site": {
     "message": "este site"
@@ -1389,6 +1514,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "Todas as contas"
+  },
+  "save_all_title": {
+    "message": "Salvar em todas as contas?"
+  },
+  "save_all_partly": {
+    "message": "Não foi salvo em todas as contas"
+  },
+  "save_to_all": {
+    "message": "Salvar em todas"
+  },
+  "save_to_unlocked": {
+    "message": "Salvar só nas desbloqueadas"
+  },
+  "save_row_new": {
+    "message": "Ainda não salvo"
+  },
+  "save_row_changed": {
+    "message": "Nova senha"
+  },
+  "save_row_there": {
+    "message": "Tem este login"
+  },
+  "save_row_same": {
+    "message": "Já está salvo"
+  },
+  "save_row_unavailable": {
+    "message": "Não disponível neste navegador"
+  },
+  "save_row_saving": {
+    "message": "Salvando…"
+  },
+  "save_row_asking": {
+    "message": "Aguardando sua confirmação"
+  },
+  "save_row_updated": {
+    "message": "Atualizado"
+  },
+  "save_row_sent": {
+    "message": "Enviado para $ACCOUNT$",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "Não foi possível salvar"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ está bloqueado e talvez já tenha este cartão.",
     "placeholders": {
@@ -1482,6 +1657,151 @@
   "report_github": {
     "message": "relate no GitHub"
   },
+  "report_page": {
+    "message": "Relate esta página"
+  },
+  "report_want_reply": {
+    "message": "Quer uma resposta? $EMAIL$ ou $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "O que há de errado em $SITE$?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "Nenhuma sugestão aparece"
+  },
+  "report_wrong_suggestions": {
+    "message": "As sugestões estão erradas"
+  },
+  "report_wrong_fill": {
+    "message": "Preenche os campos errados"
+  },
+  "report_no_fill": {
+    "message": "Escolher uma sugestão não preenche nada"
+  },
+  "report_covered": {
+    "message": "As sugestões do navegador atrapalham"
+  },
+  "report_not_saved": {
+    "message": "Não oferece salvar"
+  },
+  "report_another_problem": {
+    "message": "Outra coisa"
+  },
+  "report_note_optional": {
+    "message": "Algo a acrescentar? Nunca inclua senhas."
+  },
+  "report_note_required": {
+    "message": "O que está errado? Nunca inclua senhas."
+  },
+  "report_send_title": {
+    "message": "O que você quer enviar?"
+  },
+  "report_with_page": {
+    "message": "Incluir o formulário"
+  },
+  "report_with_page_detail": {
+    "message": "Correção mais rápida"
+  },
+  "report_without_page": {
+    "message": "Só a nota"
+  },
+  "report_without_page_detail": {
+    "message": "Correção mais lenta"
+  },
+  "report_value_left_out": {
+    "message": "Não incluído"
+  },
+  "report_username": {
+    "message": "Nome de usuário"
+  },
+  "report_no_form": {
+    "message": "Nenhum formulário nesta página"
+  },
+  "report_never_sent": {
+    "message": "O que você digitou na página não é incluído."
+  },
+  "report_browser_asks": {
+    "message": "Seu navegador vai pedir permissão."
+  },
+  "report_thanks_title": {
+    "message": "Enviado. Obrigado!"
+  },
+  "report_thanks": {
+    "message": "Você está ajudando a corrigir $SITE$ para todos.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "Enviado"
+  },
+  "report_step_sent_when": {
+    "message": "Agora mesmo"
+  },
+  "report_step_checked": {
+    "message": "Analisado"
+  },
+  "report_step_checked_when": {
+    "message": "Em até um dia"
+  },
+  "report_step_fixed": {
+    "message": "Corrigido em uma atualização"
+  },
+  "report_step_fixed_when": {
+    "message": "Geralmente em até 3 dias"
+  },
+  "report_will_tell": {
+    "message": "Você verá aqui quando estiver corrigido."
+  },
+  "report_offer": {
+    "message": "Algo não funciona aqui?"
+  },
+  "report_waiting": {
+    "message": "Relatado em $DATE$. Você verá aqui quando estiver corrigido.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "Nada foi preenchido nesta página."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ foi corrigido",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "Você relatou, e esta versão corrige. Obrigado!"
+  },
+  "report_field": {
+    "message": "Relatar um problema com este campo"
+  },
+  "send": {
+    "message": "Enviar"
+  },
+  "report_failed": {
+    "message": "Não foi possível enviar o relato."
+  },
   "saved_in_password_managers": {
     "message": "Salvas nos seus gerenciadores de senhas"
   },
@@ -1522,6 +1842,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Não sugerir mais o app Better Passwords"
+  },
+  "bp_title": {
+    "message": "Desativar o gerenciador de senhas do navegador?"
+  },
+  "bp_lead": {
+    "message": "Assim ele não salva nem sugere senhas também."
+  },
+  "bp_turn_off": {
+    "message": "Desativar"
+  },
+  "bp_off": {
+    "message": "O gerenciador de senhas do navegador está desativado"
+  },
+  "bp_off_saved": {
+    "message": "Ele ainda pode preencher senhas já salvas até você apagá-las lá. Antes, transfira as que você precisa."
+  },
+  "bp_show_saved": {
+    "message": "Mostrar senhas salvas"
+  },
+  "bp_off_undo": {
+    "message": "Você pode reativá-lo pela barra de ferramentas."
+  },
+  "bp_refused": {
+    "message": "Seu navegador não permite que extensões alterem isso. Você pode desativá-lo nas configurações dele."
+  },
+  "bp_open_settings": {
+    "message": "Abrir configurações do navegador"
+  },
+  "bp_turn_off_manager": {
+    "message": "Desativar o gerenciador de senhas do navegador"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "ele não vai salvar nem sugerir senhas"
+  },
+  "bp_dont_offer": {
+    "message": "Não oferecer mais a desativação do gerenciador de senhas do navegador"
   },
   "pitch_skip_step": {
     "message": "Pule esta etapa da próxima vez"
@@ -1598,6 +1954,15 @@
   },
   "error_code_gone": {
     "message": "Este código de verificação não está mais salvo."
+  },
+  "error_login_has_code": {
+    "message": "Este login agora tem outro código."
+  },
+  "error_setup_gone": {
+    "message": "Esta configuração expirou. Recarregue a página e tente novamente."
+  },
+  "error_copy": {
+    "message": "Não foi possível copiar. Tente novamente."
   },
   "error_card_gone": {
     "message": "Este cartão não está mais salvo."

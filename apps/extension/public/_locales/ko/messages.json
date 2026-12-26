@@ -115,6 +115,9 @@
   "no_username": {
     "message": "(사용자 이름 없음)"
   },
+  "last_used": {
+    "message": "최근 사용"
+  },
   "verification_code": {
     "message": "확인 코드"
   },
@@ -473,14 +476,20 @@
   "popup_account_passkeys_detail": {
     "message": "로그인에 사용하고 새 패스키 저장"
   },
-  "popup_addresses": {
-    "message": "주소"
-  },
-  "popup_addresses_detail": {
-    "message": "브라우저 목록 대신 아이콘 표시"
-  },
   "popup_suggestions": {
     "message": "제안"
+  },
+  "popup_settings": {
+    "message": "설정"
+  },
+  "popup_what_to_suggest": {
+    "message": "제안할 항목"
+  },
+  "popup_browser_suggestions": {
+    "message": "브라우저의 제안"
+  },
+  "popup_passkeys_addresses": {
+    "message": "패스키 및 주소"
   },
   "popup_saved_passwords": {
     "message": "저장된 암호"
@@ -573,17 +582,6 @@
   "popup_touch_id_unlock_first": {
     "message": "켜려면 Bitwarden 잠금을 해제하세요"
   },
-  "popup_touch_id_for": {
-    "message": "$NAME$ 계정의 Touch ID",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
-  },
-  "popup_touch_id_for_bitwarden": {
-    "message": "Bitwarden용 Touch ID"
-  },
   "popup_open_companion": {
     "message": "앱 열기…"
   },
@@ -611,6 +609,133 @@
         "content": "$1"
       }
     }
+  },
+  "code_add": {
+    "message": "확인 코드 추가"
+  },
+  "code_add_link": {
+    "message": "확인 코드 추가…"
+  },
+  "code_add_in": {
+    "message": "$ACCOUNT$에서 추가…",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_new_login": {
+    "message": "$ACCOUNT$에 새 로그인 추가",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_adding": {
+    "message": "추가 중…"
+  },
+  "code_added_in": {
+    "message": "$ACCOUNT$에서 추가했나요?",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_fill": {
+    "message": "코드 채우기"
+  },
+  "code_open_again": {
+    "message": "$ACCOUNT$ 다시 열기",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_copy_key": {
+    "message": "설정 키 복사"
+  },
+  "code_copy_again": {
+    "message": "설정 키 다시 복사"
+  },
+  "code_paste_in": {
+    "message": "$ACCOUNT$에 붙여넣기",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_remove_first": {
+    "message": "$ACCOUNT$에서 코드 제거",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_has_already": {
+    "message": "$USERNAME$에 이미 코드가 있음",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace": {
+    "message": "확인 코드 대치…"
+  },
+  "code_replace_ask": {
+    "message": "$USERNAME$에 이미 코드가 있습니다. 대치하면 되돌릴 수 없습니다.",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_replace_confirm": {
+    "message": "대치"
+  },
+  "code_reprompt": {
+    "message": "$USERNAME$에는 $ACCOUNT$에서 마스터 비밀번호가 필요함",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "code_unlock_to_add": {
+    "message": "$ACCOUNT$ 잠금을 해제하여 코드 추가",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_unlock_again": {
+    "message": "다시 잠금 해제하여 새 코드 보기"
+  },
+  "code_setup_key": {
+    "message": "설정 키"
+  },
+  "code_paste_hint": {
+    "message": "$SITE$의 QR 코드 근처에 표시된 설정 키를 복사하여 여기에 붙여넣으세요.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "code_not_a_key": {
+    "message": "설정 키가 아닙니다."
+  },
+  "code_no_field": {
+    "message": "이 페이지에 확인 코드 입력란이 없습니다."
   },
   "this_site": {
     "message": "이 사이트"
@@ -1357,6 +1482,56 @@
       }
     }
   },
+  "save_to_all_accounts": {
+    "message": "모든 계정"
+  },
+  "save_all_title": {
+    "message": "모든 계정에 저장할까요?"
+  },
+  "save_all_partly": {
+    "message": "일부 계정에 저장되지 않음"
+  },
+  "save_to_all": {
+    "message": "모두에 저장"
+  },
+  "save_to_unlocked": {
+    "message": "잠금 해제된 계정에만 저장"
+  },
+  "save_row_new": {
+    "message": "아직 저장되지 않음"
+  },
+  "save_row_changed": {
+    "message": "새로운 암호"
+  },
+  "save_row_there": {
+    "message": "이 로그인이 있음"
+  },
+  "save_row_same": {
+    "message": "이미 저장됨"
+  },
+  "save_row_unavailable": {
+    "message": "이 브라우저에서 사용할 수 없음"
+  },
+  "save_row_saving": {
+    "message": "저장 중…"
+  },
+  "save_row_asking": {
+    "message": "확인을 기다리는 중"
+  },
+  "save_row_updated": {
+    "message": "업데이트됨"
+  },
+  "save_row_sent": {
+    "message": "$ACCOUNT$에 보냄",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
+  "save_row_failed": {
+    "message": "저장할 수 없음"
+  },
   "save_may_have_card": {
     "message": "$ACCOUNT$ 앱이 잠겨 있습니다. 이미 이 카드가 있을 수 있습니다.",
     "placeholders": {
@@ -1450,6 +1625,151 @@
   "report_github": {
     "message": "GitHub에 신고하기"
   },
+  "report_page": {
+    "message": "이 페이지 신고하기"
+  },
+  "report_want_reply": {
+    "message": "답장을 받고 싶으신가요? $EMAIL$ 또는 $GITHUB$.",
+    "placeholders": {
+      "email": {
+        "content": "$1"
+      },
+      "github": {
+        "content": "$2"
+      }
+    }
+  },
+  "report_page_title": {
+    "message": "$SITE$에서 무엇이 문제인가요?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_no_suggestions": {
+    "message": "제안이 나타나지 않음"
+  },
+  "report_wrong_suggestions": {
+    "message": "제안이 잘못됨"
+  },
+  "report_wrong_fill": {
+    "message": "잘못된 필드를 채움"
+  },
+  "report_no_fill": {
+    "message": "제안을 선택해도 채워지지 않음"
+  },
+  "report_covered": {
+    "message": "브라우저의 제안이 방해됨"
+  },
+  "report_not_saved": {
+    "message": "저장할지 묻지 않음"
+  },
+  "report_another_problem": {
+    "message": "기타"
+  },
+  "report_note_optional": {
+    "message": "덧붙일 내용이 있나요? 비밀번호는 절대 적지 마세요."
+  },
+  "report_note_required": {
+    "message": "무엇이 문제인가요? 비밀번호는 절대 적지 마세요."
+  },
+  "report_send_title": {
+    "message": "무엇을 보낼까요?"
+  },
+  "report_with_page": {
+    "message": "양식 포함"
+  },
+  "report_with_page_detail": {
+    "message": "더 빠른 해결"
+  },
+  "report_without_page": {
+    "message": "메모만"
+  },
+  "report_without_page_detail": {
+    "message": "더 느린 해결"
+  },
+  "report_value_left_out": {
+    "message": "포함 안 됨"
+  },
+  "report_username": {
+    "message": "사용자 이름"
+  },
+  "report_no_form": {
+    "message": "이 페이지에 양식이 없습니다"
+  },
+  "report_never_sent": {
+    "message": "페이지에 입력한 내용은 포함되지 않습니다."
+  },
+  "report_browser_asks": {
+    "message": "브라우저가 허용 여부를 묻습니다."
+  },
+  "report_thanks_title": {
+    "message": "보냈습니다. 감사합니다!"
+  },
+  "report_thanks": {
+    "message": "모두를 위해 $SITE$ 개선을 돕고 계십니다.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_step_sent": {
+    "message": "보냄"
+  },
+  "report_step_sent_when": {
+    "message": "방금"
+  },
+  "report_step_checked": {
+    "message": "확인"
+  },
+  "report_step_checked_when": {
+    "message": "하루 이내"
+  },
+  "report_step_fixed": {
+    "message": "업데이트로 해결"
+  },
+  "report_step_fixed_when": {
+    "message": "보통 3일 이내"
+  },
+  "report_will_tell": {
+    "message": "해결되면 여기에 표시됩니다."
+  },
+  "report_offer": {
+    "message": "여기서 작동하지 않는 것이 있나요?"
+  },
+  "report_waiting": {
+    "message": "$DATE$에 신고함. 해결되면 여기에 표시됩니다.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fill_failed": {
+    "message": "이 페이지에 아무것도 채워지지 않았습니다."
+  },
+  "report_fixed_title": {
+    "message": "$SITE$ 문제 해결됨",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "report_fixed": {
+    "message": "신고하신 문제가 이 버전에서 해결되었습니다. 감사합니다!"
+  },
+  "report_field": {
+    "message": "이 입력란의 문제 신고"
+  },
+  "send": {
+    "message": "보내기"
+  },
+  "report_failed": {
+    "message": "신고를 보낼 수 없습니다."
+  },
   "saved_in_password_managers": {
     "message": "암호 관리자에 저장됨"
   },
@@ -1490,6 +1810,42 @@
   },
   "pitch_dont_suggest": {
     "message": "Better Passwords 앱 다시 제안하지 않기"
+  },
+  "bp_title": {
+    "message": "브라우저의 비밀번호 관리자를 끌까요?"
+  },
+  "bp_lead": {
+    "message": "브라우저가 비밀번호를 따로 저장하거나 제안하지 않게 됩니다."
+  },
+  "bp_turn_off": {
+    "message": "끄기"
+  },
+  "bp_off": {
+    "message": "브라우저의 비밀번호 관리자가 꺼져 있습니다"
+  },
+  "bp_off_saved": {
+    "message": "브라우저에 이미 저장된 비밀번호는 그곳에서 삭제할 때까지 계속 자동으로 입력될 수 있습니다. 필요한 비밀번호를 먼저 옮기세요."
+  },
+  "bp_show_saved": {
+    "message": "저장된 비밀번호 보기"
+  },
+  "bp_off_undo": {
+    "message": "도구 막대에서 다시 켤 수 있습니다."
+  },
+  "bp_refused": {
+    "message": "이 브라우저에서는 확장 프로그램이 이 설정을 변경할 수 없습니다. 브라우저 설정에서 끌 수 있습니다."
+  },
+  "bp_open_settings": {
+    "message": "브라우저 설정 열기"
+  },
+  "bp_turn_off_manager": {
+    "message": "브라우저의 비밀번호 관리자 끄기"
+  },
+  "bp_turn_off_manager_detail": {
+    "message": "비밀번호를 저장하거나 제안하지 않음"
+  },
+  "bp_dont_offer": {
+    "message": "브라우저의 비밀번호 관리자 끄기를 다시 제안하지 않기"
   },
   "pitch_skip_step": {
     "message": "다음부터 이 단계 건너뛰기"
@@ -1566,6 +1922,15 @@
   },
   "error_code_gone": {
     "message": "이 확인 코드는 더 이상 저장되어 있지 않습니다."
+  },
+  "error_login_has_code": {
+    "message": "이 로그인에 이제 다른 코드가 있습니다."
+  },
+  "error_setup_gone": {
+    "message": "이 설정이 만료되었습니다. 페이지를 새로 고치고 다시 시도하세요."
+  },
+  "error_copy": {
+    "message": "복사할 수 없습니다. 다시 시도하세요."
   },
   "error_card_gone": {
     "message": "이 카드는 더 이상 저장되어 있지 않습니다."
