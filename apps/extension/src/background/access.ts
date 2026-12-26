@@ -59,6 +59,7 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   // only the browser's own UI may lower a page's security; the menu, on that page, may only stop it
   "insecure-page": "popup",
   "allow-insecure-host": "popup",
+  "clear-recent-logins": "popup",
 
   "unlock-with-password": "ours",
   "bitwarden-sign-in": "ours",

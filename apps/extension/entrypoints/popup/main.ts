@@ -1465,6 +1465,16 @@ async function footer(status: Status, tabId?: number) {
     ...(import.meta.env.FIREFOX ? [] : [option("hideAddressList", t("popup_addresses"), t("popup_addresses_detail"))]),
   ];
   for (const list of browserLists) list.hidden = settings.minimalMode;
+  const clearRecent = h("button", { class: "link clear-recent", textContent: t("popup_clear_recent") });
+  clearRecent.addEventListener("click", async () => {
+    try {
+      await send({ type: "clear-recent-logins" });
+      clearRecent.textContent = t("popup_recent_cleared");
+      clearRecent.disabled = true;
+    } catch (error) {
+      await refresh(messageOf(error));
+    }
+  });
   const modes = modeSwitch({
     minimal: settings.minimalMode,
     choose: async (minimal) => {
@@ -1508,6 +1518,7 @@ async function footer(status: Status, tabId?: number) {
     h("h2", { textContent: t("popup_suggestions") }),
     modes,
     option("inlineMenu", t("popup_saved_passwords"), t("popup_saved_passwords_detail")),
+    clearRecent,
     ...browserLists,
     option("oneTimeCodes", t("popup_codes"), t("popup_codes_detail")),
     // only with a password manager that keeps cards (Apple Passwords doesn't)

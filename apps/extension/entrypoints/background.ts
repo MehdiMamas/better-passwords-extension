@@ -59,6 +59,7 @@ import { PasskeyRequests } from "@/src/passkeys/requests.ts";
 import { usePasskeyScripts } from "@/src/passkeys/scripts.ts";
 import type { Suggestion } from "@/src/passwords/generate.ts";
 import { platform } from "@/src/platform.ts";
+import { type RecentData, RecentLogins } from "@/src/recent-logins.ts";
 import { isSameSiteFrame } from "@/src/same-site-frame.ts";
 import { Saving } from "@/src/saving/plan.ts";
 import { SaveCards } from "@/src/saving/save-cards.ts";
@@ -516,11 +517,19 @@ export default defineBackground(() => {
   }
   void getSettings().then((settings) => syncHideMyEmail(settings.hideMyEmail));
 
+  // The login used last on each site comes first (src/recent-logins.ts)
+  const recent = new RecentLogins({
+    load: async () => (await browser.storage.local.get("recentLogins")).recentLogins as RecentData | undefined,
+    save: (data) =>
+      data ? browser.storage.local.set({ recentLogins: data }) : browser.storage.local.remove("recentLogins"),
+  });
+
   // What fields' menus offer (see MenuOffers)
   const offers = new MenuOffers({
     accounts,
     memory,
     settings: getSettings,
+    recent,
     companion,
     aliases,
     hideMyEmailConsent: hasHideMyEmailConsent,
@@ -1193,6 +1202,9 @@ export default defineBackground(() => {
         return null;
       case "get-settings":
         return getSettings();
+      case "clear-recent-logins":
+        await recent.clear();
+        return null;
       case "set-settings":
         return saveSettings(request.settings);
       case "set-account-settings": {
@@ -1441,13 +1453,19 @@ export default defineBackground(() => {
     const linked = memory.linkedLogin(tabId, url.hostname);
     const { username } = linked?.ref === ref ? linked : await accounts.login(url, ref);
     const result = await fill(url.origin, username, null);
-    if (result === "filled") memory.loginChosen(tabId, url.hostname, username, ref);
+    if (result === "filled") {
+      memory.loginChosen(tabId, url.hostname, username, ref);
+      void recent.use(url.hostname, username).catch(() => {});
+    }
     if (result !== "needs-password") return result;
     // the tab may have moved on meanwhile: the password is for the site it's on now, and only fills there
     const { url: now, credential } = await credentialFor(tabId, ref);
     const filled = await fill(now.origin, username, credential.password);
     // signed in: no reset to save for, but maybe a verification code to fill next
-    if (filled === "filled") memory.signedInWith(tabId, now.hostname, username);
+    if (filled === "filled") {
+      memory.signedInWith(tabId, now.hostname, username);
+      void recent.use(now.hostname, username).catch(() => {});
+    }
     return filled;
   }
 

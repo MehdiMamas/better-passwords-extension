@@ -471,3 +471,32 @@ test.describe("a sign-in in two steps", () => {
     expect(passwordReads()).toBe(1);
   });
 });
+
+test.describe("two logins for the site", () => {
+  test.use({
+    // Playwright reads a bare array here as [value, options], so the list goes in a pair of its own
+    vaultEntries: [
+      [
+        { hostname: "localhost", username: "a-work", password: "pw-work" },
+        { hostname: "localhost", username: "b-home", password: "pw-home" },
+      ],
+      { scope: "test" },
+    ],
+  });
+
+  test("the one used last comes first, also on the next visit", async ({ context, siteUrl }) => {
+    const page = await context.newPage();
+    await page.goto(`${siteUrl}/login.html`);
+    await page.locator("#pass").click();
+    const menu = await menuFrame(page);
+    await choose(menu, words("menu_unlock_passwords"));
+    await menu.getByRole("textbox", { name: words("verification_code_field") }).fill(PAIRING_CODE);
+    await expect(menu.locator(".row").first()).toContainText("a-work");
+    await choose(menu, "b-home");
+    await expect(page.locator("#pass")).toHaveValue("pw-home");
+
+    await page.reload();
+    await page.locator("#pass").click();
+    await expect((await menuFrame(page)).locator(".row").first()).toContainText("b-home");
+  });
+});

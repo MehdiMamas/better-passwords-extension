@@ -208,6 +208,8 @@ export type Request =
   | { type: "install-update" }
   | { type: "get-settings" }
   | { type: "set-settings"; settings: Partial<Settings> }
+  /** Forgets which login was used last on each site. */
+  | { type: "clear-recent-logins" }
   | { type: "set-account-settings"; account: string; settings: Partial<AccountSettings> }
   // inline menu → background → content script of the same tab
   | { type: "fill-from-menu"; nonce: string; ref: string }

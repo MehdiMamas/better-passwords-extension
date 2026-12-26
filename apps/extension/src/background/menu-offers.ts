@@ -27,6 +27,7 @@ import {
 } from "../passwords/generate.ts";
 import { oneTimeCodeViews } from "../passwords/one-time-codes.ts";
 import { withSiteRules } from "../passwords/site-rules.ts";
+import type { RecentLogins } from "../recent-logins.ts";
 import { fillableUrl, isInsecure } from "../url-policy.ts";
 import type { TabMemory } from "./tab-memory.ts";
 
@@ -40,6 +41,8 @@ export interface MenuOffersDeps {
   accounts: Accounts;
   memory: Pick<TabMemory, "linkedLogin" | "chosenLogin" | "signedInAs" | "accountFor">;
   settings(): Promise<Settings>;
+  /** Puts the login used last on a site first. */
+  recent: Pick<RecentLogins, "sort">;
   companion: Pick<Companion, "state" | "myEmails" | "canCreateHideMyEmail">;
   aliases: Pick<ICloudAliases, "state">;
   /** Whether the user allowed what Hide My Email needs (Firefox asks for permissions). */
@@ -185,7 +188,7 @@ export class MenuOffers {
   ): Promise<{ hostname?: string; logins: LoginRef[]; chosen?: string; linked?: string; insecure?: true }> {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return { logins: [] };
-    let logins: LoginRef[] = await this.deps.accounts.logins(url, { tabId });
+    let logins: LoginRef[] = await this.deps.recent.sort(url.hostname, await this.deps.accounts.logins(url, { tabId }));
     const linked = this.deps.memory.linkedLogin(tabId, url.hostname);
     if (linked) {
       const { thisSite: _, ...login } = linked;
@@ -301,7 +304,11 @@ export class MenuOffers {
     const url = await this.deps.tabUrl(tabId);
     if (!url) return undefined;
     try {
-      return { state: "ready", hostname: url.hostname, logins: await this.deps.accounts.logins(url, { tabId }) };
+      return {
+        state: "ready",
+        hostname: url.hostname,
+        logins: await this.deps.recent.sort(url.hostname, await this.deps.accounts.logins(url, { tabId })),
+      };
     } catch {
       return undefined;
     }

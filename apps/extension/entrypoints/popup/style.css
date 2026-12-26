@@ -313,7 +313,8 @@ label.toggle .detail {
 }
 
 /* what a setting still needs, under its name */
-button.under-toggle {
+button.under-toggle,
+button.clear-recent {
   justify-self: start;
   margin: -2px 0 0;
   margin-inline-start: 26px;

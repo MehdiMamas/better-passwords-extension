@@ -7,6 +7,7 @@ import type { AccountSettings } from "../../src/accounts/types.ts";
 import { MenuOffers, type MenuOffersDeps } from "../../src/background/menu-offers.ts";
 import type { CompanionState } from "../../src/companion.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/messages.ts";
+import { type RecentData, RecentLogins } from "../../src/recent-logins.ts";
 import { setAllowedInsecureHosts } from "../../src/url-policy.ts";
 import { MemoryAccount, type MemoryCard, type MemoryCode, type MemoryLogin } from "../support/memory-account.ts";
 
@@ -53,10 +54,18 @@ async function offersFor({
     signedInAs: vi.fn<MenuOffersDeps["memory"]["signedInAs"]>(() => undefined),
     accountFor: vi.fn<MenuOffersDeps["memory"]["accountFor"]>(async () => undefined),
   };
+  let stored: RecentData | undefined;
+  const recentLogins = new RecentLogins({
+    load: async () => stored,
+    save: async (data) => {
+      stored = data;
+    },
+  });
   const deps = {
     accounts,
     memory,
     settings: async () => ({ ...DEFAULT_SETTINGS, ...settings }),
+    recent: recentLogins,
     companion: {
       state: vi.fn(async () => companion),
       myEmails: vi.fn(async (): Promise<string[]> => ["me@example.com"]),
@@ -66,7 +75,7 @@ async function offersFor({
     hideMyEmailConsent: async () => consent,
     tabUrl: async () => (tabUrl === null ? undefined : new URL(tabUrl)),
   } satisfies MenuOffersDeps;
-  return { offers: new MenuOffers(deps as unknown as MenuOffersDeps), account, deps, memory };
+  return { offers: new MenuOffers(deps as unknown as MenuOffersDeps), account, deps, memory, recent: recentLogins };
 }
 
 const show = async (options: Options, kind: Parameters<MenuOffers["forField"]>[2], signIn = false) =>
@@ -401,5 +410,20 @@ describe("new passwords", () => {
     // a sign-up's empty email field is the user's to fill
     expect(await offers.passwords(context({}, "", true), url)).not.toHaveProperty("account");
     expect(await offers.passwords(context({}, "alice", false), url)).not.toHaveProperty("account");
+  });
+});
+
+describe("the logins listed", () => {
+  const vault = [
+    { id: "1", hostname: "example.com", username: "work", password: "pw" },
+    { id: "2", hostname: "example.com", username: "home", password: "pw" },
+  ];
+
+  it("start with the one used last on the site", async () => {
+    const { offers, recent } = await offersFor({ vault });
+    const names = async () => (await offers.logins(TAB)).logins.map((login) => login.username);
+    const before = await names();
+    await recent.use("example.com", before[1] as string);
+    expect(await names()).toEqual([before[1], before[0]]);
   });
 });

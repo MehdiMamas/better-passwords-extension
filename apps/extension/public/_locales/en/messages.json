@@ -570,6 +570,14 @@
   "popup_hide_my_email_detail": {
     "message": "iCloud+ addresses, labeled with the site's name"
   },
+  "popup_clear_recent": {
+    "message": "Forget which login was used last",
+    "description": "A link under the saved passwords setting: the menu lists the login used last on a site first; this clears that memory."
+  },
+  "popup_recent_cleared": {
+    "message": "Forgotten",
+    "description": "Replaces the link after it was used."
+  },
   "popup_icloud_sign_in": {
     "message": "Sign in to iCloud to see addresses you already have",
     "description": "A link under the Hide My Email setting, while signed out of iCloud."
