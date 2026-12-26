@@ -1376,6 +1376,7 @@ export default defineBackground(() => {
    */
   async function fillFromPopup(tabId: number, ref: string, deliberate = false): Promise<string> {
     const frames = await pageFrames(tabId);
+    const { fillHighlight } = await getSettings();
     return fillLogin(tabId, ref, async (origin, username, password) => {
       const attempts = [
         ...frames.map((frameId) => ({ frameId, expected: origin })),
@@ -1386,7 +1387,7 @@ export default defineBackground(() => {
         const [injection] = await browser.scripting.executeScript({
           target: { tabId, frameIds: [frameId] },
           func: fillCredentials,
-          args: [expected, username, password],
+          args: [expected, username, password, null, 2, fillHighlight],
         });
         const filled = String(injection?.result ?? "no-fields");
         if (filled !== "no-fields") return filled;

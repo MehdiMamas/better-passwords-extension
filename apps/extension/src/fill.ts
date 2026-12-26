@@ -10,6 +10,29 @@ import type { FieldRules } from "./passwords/generate.ts";
 // It refuses to fill if the page navigated to another origin since the user chose the login, and
 // only touches visible fields. The functions after it are used by the content script only.
 
+let highlightFills = false;
+/** Whether the fills below (all but fillCredentials, which is told) flash the fields they fill. */
+export function setFillHighlight(on: boolean) {
+  highlightFills = on;
+}
+
+/**
+ * Flashes fields once with an outline, then it's gone: an animation leaves no style on the page's
+ * elements. Never with reduced motion. (A page's `!important` outline rule wins over it.)
+ */
+export function flashFields(fields: Iterable<HTMLElement | undefined>) {
+  if (!highlightFills || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const el of fields) {
+    el?.animate(
+      [
+        { outline: "2px solid #0a84ff", outlineOffset: "1px" },
+        { outline: "2px solid #0a84ff00", outlineOffset: "1px" },
+      ],
+      { duration: 600, easing: "ease-out" },
+    );
+  }
+}
+
 /** "needs-password": asked to fill without the password, but the form has a password field. */
 export type FillResult = "filled" | "origin-mismatch" | "no-fields" | "needs-password";
 
@@ -26,6 +49,8 @@ export function fillCredentials(
   anchor?: HTMLInputElement | null,
   /** Fields narrower or lower than this, in pixels, count as hidden. Lower only for a trusted frame. */
   smallestSide = 2,
+  /** Flash the filled fields (see flashFields, inlined below for the same reason). */
+  highlight = false,
 ): FillResult {
   if (window.location.origin !== expectedOrigin) return "origin-mismatch";
 
@@ -122,6 +147,19 @@ export function fillCredentials(
   if (passwordField && password === null) return "needs-password";
   if (usernameField && username) setValue(usernameField, username);
   if (passwordField && password !== null) setValue(passwordField, password);
+  if (highlight && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const el of [usernameField, passwordField]) {
+      if (el) {
+        el.animate(
+          [
+            { outline: "2px solid #0a84ff", outlineOffset: "1px" },
+            { outline: "2px solid #0a84ff00", outlineOffset: "1px" },
+          ],
+          { duration: 600, easing: "ease-out" },
+        );
+      }
+    }
+  }
   // leave the filled fields unfocused: the login is ready, and there's nothing left to type
   const stillFocused = focusedElement();
   if (stillFocused instanceof HTMLElement && (stillFocused === passwordField || stillFocused === usernameField)) {
@@ -137,7 +175,9 @@ export function fillCredentials(
 export function fillNewPassword(expectedOrigin: string, password: string, anchor: HTMLInputElement): FillResult {
   if (window.location.origin !== expectedOrigin) return "origin-mismatch";
   if (!anchor.isConnected || !mayTakeNewPassword(anchor)) return "no-fields";
-  for (const el of newPasswordTargets(anchor)) setInputValue(el, password);
+  const targets = newPasswordTargets(anchor);
+  for (const el of targets) setInputValue(el, password);
+  flashFields(targets);
   anchor.focus();
   return "filled";
 }
@@ -174,6 +214,7 @@ export function fillEmail(expectedOrigin: string, email: string, field: HTMLInpu
   if (window.location.origin !== expectedOrigin) return "origin-mismatch";
   if (!field.isConnected || !isFillable(field)) return "no-fields";
   setInputValue(field, email);
+  flashFields([field]);
   return "filled";
 }
 
@@ -193,6 +234,7 @@ export function fillOneTimeCode(expectedOrigin: string, code: string, anchor: HT
       setInputValue(box, "");
       typeInto(box, code[i] ?? "");
     });
+    flashFields(boxes);
     return "filled";
   }
   anchor.focus();
@@ -202,6 +244,7 @@ export function fillOneTimeCode(expectedOrigin: string, code: string, anchor: HT
     setInputValue(anchor, "");
     typeInto(anchor, code);
   }
+  flashFields([anchor]);
   return "filled";
 }
 
@@ -218,6 +261,7 @@ export function fillCard(expectedOrigin: string, card: Card, anchor: HTMLInputEl
   const family = rest.pop() ?? "";
   const names = { holder: card.holder.trim(), "given-name": [given, ...rest].join(" "), "family-name": family };
   let filled = false;
+  const touched: HTMLElement[] = [];
   let codeField: HTMLInputElement | undefined;
   for (const { field, part } of cardFields(anchor)) {
     if (field instanceof HTMLSelectElement) {
@@ -228,6 +272,7 @@ export function fillCard(expectedOrigin: string, card: Card, anchor: HTMLInputEl
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.dispatchEvent(new Event("change", { bubbles: true }));
       filled = true;
+      touched.push(field);
       continue;
     }
     if (!isFillable(field)) continue;
@@ -249,8 +294,10 @@ export function fillCard(expectedOrigin: string, card: Card, anchor: HTMLInputEl
       typeInto(field, value);
     }
     filled = true;
+    touched.push(field);
   }
   if (!filled) return "no-fields";
+  flashFields(touched);
   if (codeField && !card.code) codeField.focus();
   else if (isFocused(anchor)) anchor.blur();
   return "filled";

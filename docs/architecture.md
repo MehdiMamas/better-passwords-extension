@@ -182,6 +182,8 @@ An opt-in setting (`minimalMode`, off by default) for people who don't want a me
 
 The inline menu fills the same way, through the content script.
 
+An opt-in setting (`fillHighlight`, off by default) flashes the fields a fill filled: a 600 ms outline made with the Web Animations API (`flashFields` in `src/fill.ts`), so the page's styles are never changed and nothing is left to clean up. Under `prefers-reduced-motion` nothing flashes. `fillCredentials` is told by its last argument, since the popup injects it on its own; the content script's other fills (code, card, email, new password) follow `setFillHighlight`.
+
 ## Pages in other languages
 
 Which kind of field a field is (`src/autofill/fields.ts`, `card-fields.ts`) is read from the page's markup first, which says the same in every language: `autocomplete`, input types and modes, how many password fields a form has, a code split into one box per digit, where a forgotten-password link goes. Words only decide what markup leaves unsaid, like a sign-in button's label or a code field's placeholder.

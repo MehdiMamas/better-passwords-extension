@@ -371,6 +371,8 @@ export interface Settings {
    * opens them, or ↓.
    */
   minimalMode: boolean;
+  /** Flash the fields a fill has filled, once (not with reduced motion). */
+  fillHighlight: boolean;
   /**
    * The account new logins are saved to (its id); empty: none picked, the first in the user's
    * order that saves them (see defaultAccount).
@@ -396,6 +398,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hidePasskeyList: true,
   hideAddressList: true,
   minimalMode: false,
+  fillHighlight: false,
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",

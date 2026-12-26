@@ -38,6 +38,7 @@ import {
   fillNewPassword,
   fillOneTimeCode,
   newPasswordRules,
+  setFillHighlight,
   usernameNear,
 } from "@/src/fill.ts";
 import { type ContentMessage, type MenuMessage, type NewPasswordContext, type Settings, send } from "@/src/messages.ts";
@@ -104,6 +105,7 @@ export default defineContentScript({
     // browser's, so the browser's lists aren't hidden then (see browser-lists.content.ts).
     // Undefined until the settings are read: nothing opens on focus meanwhile.
     let minimal: boolean | undefined;
+    let highlight = false;
     const menuIcons = new MenuIcons((fields) => send({ type: "menu-icons", fields }));
     // the browser's own list on a field, which a click on our icon must close (see browser-dropdown.ts)
     const browserDropdown = new BrowserDropdown();
@@ -300,6 +302,8 @@ export default defineContentScript({
 
     /** Minimal mode on or off, from the settings; on, any change to them may change which fields get icons. */
     function applySettings(settings: unknown) {
+      highlight = (settings as Partial<Settings> | undefined)?.fillHighlight === true;
+      setFillHighlight(highlight);
       const on = (settings as Partial<Settings> | undefined)?.minimalMode === true;
       if (on === minimal) {
         if (on) menuIcons.refresh();
@@ -692,7 +696,14 @@ export default defineContentScript({
           return true;
         case "menu-fill":
           fillChecked(message.nonce, sendResponse, (anchor) => {
-            const result = fillCredentials(message.origin, message.username, message.password, anchor);
+            const result = fillCredentials(
+              message.origin,
+              message.username,
+              message.password,
+              anchor,
+              undefined,
+              highlight,
+            );
             // "needs-password": the background reads the password and asks again, menu still open
             if (result !== "needs-password") {
               dismissed = anchor;

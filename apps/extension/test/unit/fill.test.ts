@@ -7,6 +7,7 @@ import {
   fillNewPassword,
   fillOneTimeCode,
   newPasswordRules,
+  setFillHighlight,
   usernameNear,
 } from "../../src/fill.ts";
 
@@ -413,5 +414,69 @@ describe("fillCard", () => {
     page(`<form><input id="number" autocomplete="cc-number"><input id="cvc" autocomplete="cc-csc"></form>`);
     fillCard(origin, { ...card, code: "" }, document.querySelector("#number") as HTMLInputElement);
     expect(document.activeElement?.id).toBe("cvc");
+  });
+});
+
+describe("highlighting what was filled", () => {
+  const flashed: string[] = [];
+  const reduced = (on: boolean) =>
+    vi.spyOn(window, "matchMedia").mockImplementation(((query: string) => ({
+      matches: on && query.includes("prefers-reduced-motion"),
+    })) as typeof window.matchMedia);
+
+  beforeEach(() => {
+    flashed.length = 0;
+    // happy-dom doesn't animate: note which elements are asked to
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      value(this: Element) {
+        flashed.push(this.id);
+        return {};
+      },
+    });
+    reduced(false);
+    setFillHighlight(false);
+  });
+
+  const login = () =>
+    page(`<form><input id="user" type="email"><input id="pass" type="password"><input id="other"></form>`);
+
+  it("flashes the username and password when asked, and nothing else", () => {
+    login();
+    expect(fillCredentials(origin, "alice@example.com", "s3cret", null, 2, true)).toBe("filled");
+    expect(flashed).toEqual(["user", "pass"]);
+  });
+
+  it("flashes nothing by default", () => {
+    login();
+    fillCredentials(origin, "alice@example.com", "s3cret");
+    expect(flashed).toEqual([]);
+  });
+
+  it("flashes nothing with reduced motion", () => {
+    login();
+    reduced(true);
+    fillCredentials(origin, "alice@example.com", "s3cret", null, 2, true);
+    expect(flashed).toEqual([]);
+  });
+
+  it("works as the popup injects it", () => {
+    login();
+    const injected = new Function(`return (${fillCredentials.toString()})`)() as typeof fillCredentials;
+    injected(origin, "alice@example.com", "s3cret", null, 2, true);
+    expect(flashed).toEqual(["user", "pass"]);
+  });
+
+  it("flashes a code, an email and a new password when the setting is on", () => {
+    setFillHighlight(true);
+    page(`<form><input id="code" autocomplete="one-time-code"></form>`);
+    fillOneTimeCode(origin, "123456", document.querySelector("#code") as HTMLInputElement);
+    page(`<form><input id="mail" type="email"></form>`);
+    fillEmail(origin, "a@b.co", document.querySelector("#mail") as HTMLInputElement);
+    page(
+      `<form><input id="n1" type="password" autocomplete="new-password"><input id="n2" type="password" autocomplete="new-password"></form>`,
+    );
+    fillNewPassword(origin, "pw", document.querySelector("#n1") as HTMLInputElement);
+    expect(flashed).toEqual(["code", "mail", "n1", "n2"]);
   });
 });

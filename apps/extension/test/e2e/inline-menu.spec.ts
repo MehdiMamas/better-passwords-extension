@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { EXTENSION_ID } from "../../src/config.ts";
 import { words } from "../support/messages.ts";
-import { choose, expect, extensionPage, menuFrame, PAIRING_CODE, requestFill, test } from "./fixtures.ts";
+import { choose, expect, extensionPage, menuFrame, PAIRING_CODE, requestFill, saveSettings, test } from "./fixtures.ts";
 
 test("unlocks from the inline menu and fills the form", async ({ context, siteUrl }) => {
   const page = await context.newPage();
@@ -29,6 +29,50 @@ test("unlocks from the inline menu and fills the form", async ({ context, siteUr
   // filled and done: no field is left focused
   await expect(page.locator("#pass")).not.toBeFocused();
   await expect(page.locator("#user")).not.toBeFocused();
+});
+
+test.describe("highlighting filled fields", () => {
+  /** Fills the sign-in from its menu; watching for elements the page animates. */
+  async function fillAndSeeFlashes(context: BrowserContext, siteUrl: string, reducedMotion: boolean) {
+    await saveSettings(context, { fillHighlight: true });
+    const page = await context.newPage();
+    await page.emulateMedia({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+    // the content script animates from its own world: watch what the page gets animated, every frame
+    await page.addInitScript(() => {
+      const flashed = new Set<string>();
+      Object.assign(window, { flashed });
+      const watch = () => {
+        for (const animation of document.getAnimations()) {
+          const target = (animation.effect as KeyframeEffect | null)?.target;
+          if (target?.id) flashed.add(target.id);
+        }
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await page.goto(`${siteUrl}/login.html`);
+    await page.locator("#pass").click();
+    const menu = await menuFrame(page);
+    await choose(menu, words("menu_unlock_passwords"));
+    await menu.getByRole("textbox", { name: words("verification_code_field") }).fill(PAIRING_CODE);
+    await choose(menu, "e2e-user");
+    await expect(page.locator("#pass")).toHaveValue("e2e-pass");
+    return page;
+  }
+  const flashed = (page: Page) =>
+    page.evaluate(() => [...(window as unknown as { flashed: Set<string> }).flashed].sort());
+
+  test("flashes the filled fields once, and leaves the page's styles alone", async ({ context, siteUrl }) => {
+    const page = await fillAndSeeFlashes(context, siteUrl, false);
+    await expect.poll(() => flashed(page)).toEqual(["pass", "user"]);
+    await expect(page.locator("#user")).not.toHaveAttribute("style", /outline/);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  });
+
+  test("flashes nothing with reduced motion", async ({ context, siteUrl }) => {
+    const page = await fillAndSeeFlashes(context, siteUrl, true);
+    expect(await flashed(page)).toEqual([]);
+  });
 });
 
 test("moving to the next field opens a fresh menu that still fills", async ({ context, siteUrl }) => {

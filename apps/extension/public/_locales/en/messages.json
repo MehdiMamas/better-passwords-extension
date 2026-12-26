@@ -560,6 +560,13 @@
   "popup_cards_detail": {
     "message": "when paying"
   },
+  "popup_highlight": {
+    "message": "Highlight filled fields",
+    "description": "A setting: flash the fields a login, code or card was just filled into."
+  },
+  "popup_highlight_detail": {
+    "message": "a brief outline, off with reduced motion"
+  },
   "popup_generate": {
     "message": "Strong passwords and emails",
     "description": "A setting: suggest new passwords and email addresses."
