@@ -5,7 +5,7 @@
 import { fillCredentials } from "../fill.ts";
 import { browserFilled } from "./browser-fill.ts";
 import { fieldKind, isUnsurePasswordField } from "./fields.ts";
-import { deepQueryAll, deepTarget, formOf } from "./shadow.ts";
+import { composedClosest, composedParent, deepQueryAll, deepTarget, formOf } from "./shadow.ts";
 import { isGone } from "./submission.ts";
 import { isPlainlyVisible } from "./visibility.ts";
 
@@ -23,7 +23,7 @@ export interface LoadedSignIn {
   password: HTMLInputElement;
   /** The fields of its form: a form still being drawn has other ones a moment later. */
   fields: HTMLInputElement[];
-  /** The origins its form is sent to, for the background to judge; none for a form a script sends. */
+  /** The origins its form may be sent to, for the background to judge; none for a form a script sends. */
   sendsTo: string[];
 }
 
@@ -39,36 +39,59 @@ export function signInToFill(
 ): LoadedSignIn | undefined {
   // a page served sandboxed (a file someone uploaded, say) has its host's address, but isn't its host's
   if (doc.defaultView?.origin === "null") return undefined;
-  const passwords = deepQueryAll<HTMLInputElement>(doc, "input").filter((el) => el.type === "password" && !isGone(el));
+  const inputs = deepQueryAll<HTMLInputElement>(doc, "input");
+  const passwords = inputs.filter((el) => el.type === "password" && !isGone(el));
   const [password] = passwords;
   if (passwords.length !== 1 || !password) return undefined;
   if (fieldKind(password) !== "login" || isUnsurePasswordField(password) || browserFilled(password)) return undefined;
   const form = formOf(password);
-  // outside any form: all of the page's, as the fill looks for the username among all of them
-  const fields = deepQueryAll<HTMLInputElement>(form ?? doc, "input").filter((el) => TYPED_INTO.has(el.type));
+  // all that are sent with the form, wherever they are on the page (`form="…"`). Outside any form: all of the
+  // page's, as the fill looks for the username among all of them
+  const fields = inputs.filter((el) => TYPED_INTO.has(el.type) && (!form || formOf(el) === form));
   if (fields.some((el) => el.value !== "")) return undefined;
   // every field the fill may take for the username, not only the likeliest
   const accounts = fields.slice(0, fields.indexOf(password)).filter((el) => TEXT.includes(el.type) && !isGone(el));
   if (!accounts.some((el) => fieldKind(el) === "login")) return undefined;
-  if (![...accounts, password].every(isVisible)) return undefined;
-  return { password, fields, sendsTo: form ? destinations(form) : [] };
+  const filled = [...accounts, password];
+  if (!filled.every((el) => isVisible(el) && !mayBelongElsewhere(el))) return undefined;
+  // outside any form, the account's field may still be in one
+  const forms = [...new Set(filled.map(formOf))].filter((el) => el !== null);
+  const sendsTo = forms.flatMap((el) => destinations(el, doc, password.baseURI));
+  return { password, fields, sendsTo: [...new Set(sendsTo)] };
 }
 
-/** Where a form is sent by itself, or by one of its buttons; an address that isn't one is given as it is. */
-function destinations(form: HTMLFormElement): string[] {
+/** Whether a field is in something that names a form (`form="…"`), as a component may: it may be sent with that one. */
+function mayBelongElsewhere(field: HTMLInputElement): boolean {
+  const around = composedParent(field);
+  return around !== null && composedClosest(around, "[form]") !== null;
+}
+
+/**
+ * Where a form may be sent: by itself, or by one of its buttons, which may be anywhere on the page
+ * (`form="…"`). An address that isn't one is given as it is.
+ */
+function destinations(form: HTMLFormElement, doc: Document, base: string): string[] {
+  const buttons = deepQueryAll(doc, "[formaction]").filter((button) => formSentBy(button) === form);
   // the attributes: a field named "action" hides the form's own property
-  const actions = [
-    form.getAttribute("action"),
-    ...deepQueryAll(form, "[formaction]").map((button) => button.getAttribute("formaction")),
-  ];
-  const origins = actions.flatMap((action) => {
-    // no action sends it to the page itself; "javascript:" sends it nowhere
-    if (!action?.trim() || /^\s*javascript:/i.test(action)) return [];
-    if (!URL.canParse(action, form.baseURI)) return [action];
-    const { origin, protocol } = new URL(action, form.baseURI);
+  const actions = [form.getAttribute("action"), ...buttons.map((button) => button.getAttribute("formaction"))];
+  return actions.flatMap((action) => {
+    // no action sends it to the page itself
+    if (!action) return [];
+    // where the browser takes it from `base`, never how it's written: a no-break space is an address, and
+    // so are plain spaces, to Firefox
+    if (!URL.canParse(action, base)) return [action];
+    const { origin, protocol } = new URL(action, base);
+    // sends it nowhere
+    if (protocol === "javascript:") return [];
     return [origin === "null" ? protocol : origin];
   });
-  return [...new Set(origins)];
+}
+
+/** The form a button sends. A component's button, which its script sends, says so the same way (`form="…"`). */
+function formSentBy(button: Element): Element | null {
+  if (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) return formOf(button);
+  const id = button.getAttribute("form");
+  return id ? (button.getRootNode() as Document | ShadowRoot).getElementById(id) : composedClosest(button, "form");
 }
 
 const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, i) => item === b[i]);

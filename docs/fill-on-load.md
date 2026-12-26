@@ -16,7 +16,7 @@ All of these, or nothing is filled:
 | The page isn't served sandboxed (a CSP `sandbox`) | It has its host's address but isn't its host's: often a file someone uploaded |
 | Exactly one login is saved for this very origin | See below |
 | Exactly one password field, surely a sign-in's, with the account's field before it | Not a sign-up, a change of password, or a password asked for on its own, which may confirm a payment or a deletion |
-| Its form is sent to the page's own site, over https (each button's `formaction` too) | HTML put into a page could send the form elsewhere without running any script |
+| Every form it would fill can only be sent to the page's own site, over https: by itself, and by any of its buttons, wherever on the page (`form="…"`). What counts is the address the browser makes of it, with the page's `<base>`, not how it's written. A field in a component that names a form isn't filled: it may be sent with that one | HTML put into a page could send the form elsewhere without running any script |
 | Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
 | The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked, tiny, or under something | Hidden fields collect what nobody sees filled |
 | The user hasn't typed or pasted on the page, pressed a key, or pressed on a field | They're signing in themselves |
@@ -31,7 +31,7 @@ It asks once per page load, whatever comes of it. So a form a script draws just 
 
 ## How it fills
 
-1. The content script finds the form and asks the background (`fill-on-load`), with the origins the form is sent to.
+1. The content script finds the form and asks the background (`fill-on-load`), with every origin the form may be sent to.
 2. The background checks the page from what the browser says about it, not the content script, and looks for the one login (`src/background/fill-on-load.ts`).
 3. It fills through `fillLogin`, like the menu. The password is read only once the content script has said again that the form wants it. If the tab has moved to another origin, nothing is sent.
 4. The content script fills only a form it asked about itself, and only if everything above still holds and the form hasn't changed. That check and the fill are one step, so no key press comes between them.

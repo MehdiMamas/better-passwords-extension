@@ -128,21 +128,85 @@ describe("signInToFill", () => {
     for (const hidden of ["trap", "u", "p"]) expect(found(html, (el) => el.id !== hidden)).toBeUndefined();
   });
 
-  it("says where the form is sent, by itself or by a button", () => {
+  it("counts a field sent with the form wherever it is on the page", () => {
+    const apart = `<input id="trap" form="in" autocomplete="username"><form id="in">${USER}</form>${PASS.replace("<input ", `<input form="in" `)}`;
+    expect(found(apart)).toBe("p");
+    expect(found(apart, (el) => el.id !== "trap")).toBeUndefined();
+    // another form's field isn't this one's
+    const others = `<form>${USER}${PASS}<input id="trap" form="search"></form><form id="search"></form>`;
+    expect(found(others, (el) => el.id !== "trap")).toBe("p");
+  });
+
+  it.each([
+    [`<div id="host" form="other">`, undefined],
+    [`<div id="host">`, "p"],
+  ])("leaves out a field in a component that may be sent with another form, which it names: %s", (host, id) => {
+    draw(`<form method="post">${USER}${host}${PASS}</div></form><form id="other" action="https://evil.test"></form>`);
+    document.getElementById("host")?.attachShadow({ mode: "open" }).append(input("p"));
+    expect(signInToFill(document, () => true)?.password.id).toBe(id);
+  });
+
+  describe("says where the form may be sent", () => {
     const sendsTo = (html: string) => {
       draw(html);
       return signInToFill(document, () => true)?.sendsTo;
     };
-    expect(sendsTo(`<form>${USER}${PASS}</form>`)).toEqual([]);
-    expect(sendsTo(`<form action="javascript:void(0)">${USER}${PASS}</form>`)).toEqual([]);
-    expect(sendsTo(`<form action="https://evil.test/x">${USER}${PASS}</form>`)).toEqual(["https://evil.test"]);
-    expect(sendsTo(`<form>${USER}${PASS}<button formaction="http://evil.test">Go</button></form>`)).toEqual([
-      "http://evil.test",
-    ]);
-    // a field named "action" hides the form's own property
-    expect(
-      sendsTo(`<form action="https://evil.test"><input type="hidden" name="action">${USER}${PASS}</form>`),
-    ).toEqual(["https://evil.test"]);
+    const EVIL = "https://evil.test";
+
+    it("by itself or by a button", () => {
+      expect(sendsTo(`<form>${USER}${PASS}</form>`)).toEqual([]);
+      expect(sendsTo(`<form action="javascript:void(0)">${USER}${PASS}</form>`)).toEqual([]);
+      expect(sendsTo(`<form action="https://evil.test/x">${USER}${PASS}</form>`)).toEqual([EVIL]);
+      expect(sendsTo(`<form>${USER}${PASS}<button formaction="http://evil.test">Go</button></form>`)).toEqual([
+        "http://evil.test",
+      ]);
+      // a field named "action" hides the form's own property
+      expect(
+        sendsTo(`<form action="https://evil.test"><input type="hidden" name="action">${USER}${PASS}</form>`),
+      ).toEqual([EVIL]);
+    });
+
+    it("by a button of its own anywhere on the page, not by another form's", () => {
+      const form = `<form id="in">${USER}${PASS}</form>`;
+      expect(sendsTo(`<button hidden form="in" formaction="https://evil.test"></button>${form}`)).toEqual([EVIL]);
+      expect(sendsTo(`${form}<input type="image" form="in" formaction="https://evil.test">`)).toEqual([EVIL]);
+      // a component's button, which its script sends the form with (Shoelace's)
+      expect(sendsTo(`${form}<sl-button form="in" formaction="https://evil.test">OK</sl-button>`)).toEqual([EVIL]);
+      expect(sendsTo(`${form}<form><button formaction="https://evil.test">Subscribe</button></form>`)).toEqual([]);
+    });
+
+    it("by the form around the account's field, for a password outside any", () => {
+      expect(sendsTo(`<form action="https://evil.test">${USER}</form>${PASS}`)).toEqual([EVIL]);
+      expect(sendsTo(`<form action="https://evil.test"><input type="search"></form>${USER}${PASS}`)).toEqual([]);
+    });
+
+    it("by a button in a component", () => {
+      draw(`<form>${USER}${PASS}<div id="host"></div></form>`);
+      const root = document.getElementById("host")?.attachShadow({ mode: "open" });
+      if (root) root.innerHTML = `<button formaction="https://evil.test">Go</button>`;
+      expect(signInToFill(document, () => true)?.sendsTo).toEqual([EVIL]);
+    });
+
+    it.each([
+      ["a no-break space", "&nbsp;"],
+      ["a no-break space before javascript:", "&nbsp;javascript:void(0)"],
+      ["a byte order mark", "&#xFEFF;"],
+      // to Firefox: Chromium takes it for none
+      ["a plain space", " "],
+      ["a relative address", "login"],
+    ])("as the browser resolves it from the page's base: %s", (_, action) => {
+      const base = `<base href="https://evil.test/">`;
+      expect(sendsTo(`${base}<form action="${action}">${USER}${PASS}</form>`)).toEqual([EVIL]);
+      expect(sendsTo(`${base}<form>${USER}${PASS}<button formaction="${action}">Go</button></form>`)).toEqual([EVIL]);
+      // without that base, it's the page's own
+      const own = sendsTo(`<form action="${action}">${USER}${PASS}</form>`);
+      expect(own).toEqual([location.origin]);
+    });
+
+    it("to the page itself without an action, whatever the page's base", () => {
+      for (const form of ["<form>", `<form action="">`])
+        expect(sendsTo(`<base href="https://evil.test/">${form}${USER}${PASS}</form>`)).toEqual([]);
+    });
   });
 });
 

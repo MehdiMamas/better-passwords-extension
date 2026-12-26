@@ -120,7 +120,7 @@ export type Request =
   | { type: "fill"; tabId: number; ref: string }
   /**
    * The top frame's content script: the page loaded with a sign-in form, to fill if the setting is on
-   * (docs/fill-on-load.md). `sendsTo`: the origins the form is sent to.
+   * (docs/fill-on-load.md). `sendsTo`: the origins the form may be sent to.
    */
   | { type: "fill-on-load"; sendsTo: string[] }
   // Filling on a local http address, allowed one host at a time (docs/local-http.md).
