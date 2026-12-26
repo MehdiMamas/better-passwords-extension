@@ -586,6 +586,12 @@
   "popup_generate_detail": {
     "message": "عند إنشاء حساب"
   },
+  "popup_fill_on_load": {
+    "message": "التعبئة عند تحميل الصفحة"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "عندما يكون للموقع تسجيل دخول واحد محفوظ"
+  },
   "popup_hide_my_email_detail": {
     "message": "عناوين iCloud+‎ تحمل اسم الموقع"
   },

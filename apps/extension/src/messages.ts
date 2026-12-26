@@ -110,6 +110,8 @@ export type Request =
   | { type: "list-logins"; tabId?: number }
   /** `ref`: a login from list-logins. */
   | { type: "fill"; tabId: number; ref: string }
+  /** The top frame's content script: a sign-in form has loaded, fill it if the setting is on (docs/fill-on-load.md). */
+  | { type: "fill-on-load" }
   // Filling on a local http address, allowed one host at a time (docs/local-http.md).
   /** Whether the tab is on a local http page, and whether filling is allowed there (the popup's). */
   | { type: "insecure-page"; tabId: number }
@@ -372,6 +374,11 @@ export interface Settings {
    */
   minimalMode: boolean;
   /**
+   * Fill the login as the page loads, when the site has exactly one saved login (opt-in). See
+   * docs/fill-on-load.md.
+   */
+  fillOnLoad: boolean;
+  /**
    * The account new logins are saved to (its id); empty: none picked, the first in the user's
    * order that saves them (see defaultAccount).
    */
@@ -396,6 +403,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hidePasskeyList: true,
   hideAddressList: true,
   minimalMode: false,
+  fillOnLoad: false,
   saveNewLoginsTo: "",
   saveNewCardsTo: "",
   saveNewPasskeysTo: "",
@@ -579,6 +587,8 @@ interface Responses {
   "set-account-settings": AccountSettings;
   "autofill-status": AutofillStatus;
   "menu-icons": boolean[];
+  /** "skipped": nothing was filled, for any of the reasons in docs/fill-on-load.md. */
+  "fill-on-load": { result: string };
   /** "open": whether the page shows it; "trustworthy": the answer; anything else: null. */
   "menu-host": boolean | null;
   "menu-host-event": null;
@@ -666,6 +676,8 @@ export const BANK_CONNECTION_NOW = "bank-connection-now";
 
 /** Messages the background relays to the autofill content script. */
 export type ContentMessage =
+  /** Fills the page's sign-in form as it loaded, if the user has typed nothing into it (see fillCredentials). */
+  | { type: "fill-on-load"; origin: string; username: string; password: string | null }
   /** `password` null: fill a username-only step, or answer "needs-password" (see fillCredentials). */
   | { type: "menu-fill"; nonce: string; origin: string; username: string; password: string | null }
   | { type: "menu-resize"; nonce: string; height: number }

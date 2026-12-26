@@ -506,6 +506,12 @@
   "popup_generate_detail": {
     "message": "新規登録するとき"
   },
+  "popup_fill_on_load": {
+    "message": "ページの読み込み時に入力"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "サイトに保存されたログインが1件だけの場合"
+  },
   "popup_hide_my_email_detail": {
     "message": "サイト名のラベルが付いたiCloud+のアドレス"
   },

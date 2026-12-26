@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "quando ti registri"
   },
+  "popup_fill_on_load": {
+    "message": "Compila al caricamento della pagina"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "quando un sito ha un solo accesso salvato"
+  },
   "popup_hide_my_email_detail": {
     "message": "indirizzi iCloud+ con il nome del sito"
   },

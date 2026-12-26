@@ -567,6 +567,13 @@
   "popup_generate_detail": {
     "message": "when signing up"
   },
+  "popup_fill_on_load": {
+    "message": "Fill on page load",
+    "description": "A setting: fill the sign-in form when the page loads, if the site has exactly one saved login."
+  },
+  "popup_fill_on_load_detail": {
+    "message": "when a site has one saved login"
+  },
   "popup_hide_my_email_detail": {
     "message": "iCloud+ addresses, labeled with the site's name"
   },

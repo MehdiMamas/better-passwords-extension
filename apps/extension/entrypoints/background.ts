@@ -25,6 +25,7 @@ import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
+import { loneLogin } from "@/src/background/fill-on-load.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
@@ -71,6 +72,7 @@ import {
   fillableUrl,
   frameOriginToFill,
   isInsecure,
+  sameFillableOrigin,
 } from "@/src/url-policy.ts";
 
 const KEEP_ALIVE = "keep-alive";
@@ -849,6 +851,7 @@ export default defineBackground(() => {
     if (caller.kind === "content-script") {
       if (request.type === "autofill-status")
         return autofillStatus(caller, request.kind, request.unsure, request.signIn);
+      if (request.type === "fill-on-load") return fillOnLoad(caller);
       if (request.type === "menu-icons") return offers.icons(caller.tabId, caller.url, request.fields);
       const { tabId } = caller;
       const hostname = fillableUrl(caller.url)?.hostname;
@@ -1364,6 +1367,34 @@ export default defineBackground(() => {
         openingICloud = openICloud();
         await openingICloud;
         return null;
+    }
+  }
+
+  /**
+   * Fills the page's sign-in form as it loaded, when the user turned that on: the top frame's, on a
+   * page we'd fill for a person (https, or this computer), an account already unlocked (a load never
+   * asks to unlock), and exactly one login saved for this very host (docs/fill-on-load.md).
+   */
+  async function fillOnLoad(caller: Caller & { kind: "content-script" }): Promise<{ result: string }> {
+    const skipped = { result: "skipped" };
+    try {
+      const url = fillableUrl(caller.url);
+      if (caller.frameId !== 0 || !url || isInsecure(url) || !accounts.anyUnlocked) return skipped;
+      if (!(await getSettings()).fillOnLoad) return skipped;
+      const { tabId } = caller;
+      if (!sameFillableOrigin((await browser.tabs.get(tabId)).url, caller.url)) return skipped;
+      const login = loneLogin(await accounts.logins(url, { tabId }), url.hostname);
+      if (!login) return skipped;
+      const result = await fillLogin(tabId, login.ref, async (origin, username, password) => {
+        const reply = (await relay(tabId, { type: "fill-on-load", origin, username, password }, 0)) as
+          | { result: string }
+          | undefined;
+        return reply?.result ?? "no-fields";
+      });
+      return { result };
+    } catch {
+      // locked meanwhile, Touch ID declined, the tab gone: a load says nothing
+      return skipped;
     }
   }
 

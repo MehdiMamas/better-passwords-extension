@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "bij het registreren"
   },
+  "popup_fill_on_load": {
+    "message": "Invullen bij het laden van de pagina"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "als een site één opgeslagen login heeft"
+  },
   "popup_hide_my_email_detail": {
     "message": "iCloud+-adressen met de naam van de site"
   },

@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "ao criar uma conta"
   },
+  "popup_fill_on_load": {
+    "message": "Preencher ao carregar a página"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "quando um site tem um único login salvo"
+  },
   "popup_hide_my_email_detail": {
     "message": "endereços do iCloud+ com o nome do site"
   },

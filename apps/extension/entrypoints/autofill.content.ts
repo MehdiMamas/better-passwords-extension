@@ -21,6 +21,7 @@ import {
   mayTakeNewPassword,
   oneTimeCodeGroup,
 } from "@/src/autofill/fields.ts";
+import { mayFillOnLoad } from "@/src/autofill/fill-on-load.ts";
 import { HostedMenus } from "@/src/autofill/hosted-menus.ts";
 import { InlineMenu } from "@/src/autofill/inline-menu.ts";
 import { MenuHost } from "@/src/autofill/menu-host.ts";
@@ -608,6 +609,12 @@ export default defineContentScript({
         sendResponse(sentForms.signInState());
         return false;
       }
+      if (message.type === "fill-on-load") {
+        // the user may have typed since the background was asked, or the form changed
+        const ok = !typedByUser && mayFillOnLoad(document);
+        sendResponse({ result: ok ? fillCredentials(message.origin, message.username, message.password) : "skipped" });
+        return false;
+      }
       if (message.type === "fill-one-time-code") {
         // from the popup: the focused code field, else the page's first one
         const focused = deepActiveElement();
@@ -738,15 +745,45 @@ export default defineContentScript({
       }
     }
 
+    // fill on load (docs/fill-on-load.md): anything the user typed on the page stays theirs
+    let typedByUser = false;
+    ctx.addEventListener(
+      document,
+      "input",
+      (event) => {
+        if (event.isTrusted) typedByUser = true;
+      },
+      { capture: true },
+    );
+
+    /** Asks the background to fill the sign-in form, once, if the page is a top frame showing one (it may render late). */
+    async function fillOnLoad() {
+      for (const wait of [0, 1000, 3000]) {
+        if (wait) await new Promise((done) => setTimeout(done, wait));
+        if (typedByUser || document.visibilityState !== "visible") return;
+        if (mayFillOnLoad(document)) {
+          await send({ type: "fill-on-load" }).catch(() => {});
+          return;
+        }
+      }
+    }
+
     // a field focused before the content script ran (autofocus) gets its menu now, unless minimal
     void browser.storage.local
       .get("settings")
       .then(
-        ({ settings }) => applySettings(settings),
-        () => applySettings(undefined),
+        ({ settings }) => {
+          applySettings(settings);
+          return (settings as Partial<Settings> | undefined)?.fillOnLoad === true;
+        },
+        () => {
+          applySettings(undefined);
+          return false;
+        },
       )
-      .then(() => {
+      .then((fill) => {
         if (!minimal) offerFor(deepActiveElement());
+        if (fill && window === window.top) void fillOnLoad();
       });
   },
 });

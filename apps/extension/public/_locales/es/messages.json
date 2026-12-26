@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "al registrarte"
   },
+  "popup_fill_on_load": {
+    "message": "Rellenar al cargar la página"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "cuando un sitio tiene un solo inicio de sesión guardado"
+  },
   "popup_hide_my_email_detail": {
     "message": "direcciones de iCloud+ con el nombre del sitio"
   },

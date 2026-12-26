@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "à l’inscription"
   },
+  "popup_fill_on_load": {
+    "message": "Remplir au chargement de la page"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "quand un site n’a qu’un seul identifiant enregistré"
+  },
   "popup_hide_my_email_detail": {
     "message": "adresses iCloud+ portant le nom du site"
   },

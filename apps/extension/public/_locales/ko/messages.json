@@ -506,6 +506,12 @@
   "popup_generate_detail": {
     "message": "가입할 때"
   },
+  "popup_fill_on_load": {
+    "message": "페이지를 열 때 자동 입력"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "사이트에 저장된 로그인이 하나뿐일 때"
+  },
   "popup_hide_my_email_detail": {
     "message": "사이트 이름으로 구분되는 iCloud+ 주소"
   },

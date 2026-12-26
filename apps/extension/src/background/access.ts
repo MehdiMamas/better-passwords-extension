@@ -35,6 +35,7 @@ export const ACCESS: { readonly [T in Request["type"]]: Access } = {
   // what a page's content script tells, and asks for its fields
   "autofill-status": "content-script",
   "menu-icons": "content-script",
+  "fill-on-load": "content-script",
   "generated-username": "content-script",
   "generated-form-gone": "content-script",
   "login-sent": "content-script",

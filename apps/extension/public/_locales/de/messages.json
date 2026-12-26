@@ -522,6 +522,12 @@
   "popup_generate_detail": {
     "message": "beim Registrieren"
   },
+  "popup_fill_on_load": {
+    "message": "Beim Laden der Seite ausfüllen"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "wenn für eine Website genau ein Login gespeichert ist"
+  },
   "popup_hide_my_email_detail": {
     "message": "iCloud+ Adressen mit dem Namen der Website"
   },

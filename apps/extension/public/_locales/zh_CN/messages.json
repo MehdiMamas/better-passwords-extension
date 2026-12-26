@@ -506,6 +506,12 @@
   "popup_generate_detail": {
     "message": "注册时"
   },
+  "popup_fill_on_load": {
+    "message": "页面加载时自动填写"
+  },
+  "popup_fill_on_load_detail": {
+    "message": "当网站只有一个已保存的登录时"
+  },
   "popup_hide_my_email_detail": {
     "message": "以网站名称标记的 iCloud+ 地址"
   },
