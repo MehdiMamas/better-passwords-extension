@@ -345,6 +345,17 @@ describe("logins from other subdomains", () => {
     ]);
   });
 
+  it("say which sites each is saved for, to tell the page's very own (docs/fill-on-load.md)", async () => {
+    const { accounts, apple } = selfHosted();
+    await apple.unlock.unlock("secret");
+    const logins = await accounts.loginSites(HOME);
+    expect(logins.map((login) => login.sites)).toEqual(
+      expect.arrayContaining([["home.example.com"], ["files.example.com"]]),
+    );
+    const listed = (await accounts.logins(HOME)).map((login) => login.ref);
+    expect(logins.map((login) => login.ref).sort()).toEqual(listed.sort());
+  });
+
   it("fill from the site they were listed with", async () => {
     const { accounts, apple } = selfHosted();
     await apple.unlock.unlock("secret");

@@ -27,7 +27,7 @@ import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { CodeSetups, type CodeSetupsState } from "@/src/background/code-setups.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
-import { loneLogin } from "@/src/background/fill-on-load.ts";
+import { loneLogin, pageToFill } from "@/src/background/fill-on-load.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { LastUsed } from "@/src/background/last-used.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
@@ -84,7 +84,6 @@ import {
   fillableUrl,
   frameOriginToFill,
   isInsecure,
-  sameFillableOrigin,
 } from "@/src/url-policy.ts";
 
 const KEEP_ALIVE = "keep-alive";
@@ -1071,7 +1070,7 @@ export default defineBackground(() => {
     if (caller.kind === "content-script") {
       if (request.type === "autofill-status")
         return autofillStatus(caller, request.kind, request.unsure, request.signIn, request.setup);
-      if (request.type === "fill-on-load") return fillOnLoad(caller);
+      if (request.type === "fill-on-load") return fillOnLoad(caller, request.sendsTo);
       if (request.type === "menu-icons") {
         const { fields } = request;
         if (fields.some(({ kind, setup }) => kind === "one-time-code" && setup) && (await getSettings()).minimalMode) {
@@ -1676,29 +1675,32 @@ export default defineBackground(() => {
   }
 
   /**
-   * Fills the page's sign-in form as it loaded, when the user turned that on: the top frame's, on a
-   * page we'd fill for a person (https, or this computer), an account already unlocked (a load never
-   * asks to unlock), and exactly one login saved for this very host (docs/fill-on-load.md).
+   * Fills the page's sign-in form as it loaded, when the user turned that on (docs/fill-on-load.md): only
+   * from accounts already unlocked (a load never asks to unlock), and only the one login saved for this
+   * very origin. Whatever goes wrong, a load says nothing: the menu is still there.
    */
-  async function fillOnLoad(caller: Caller & { kind: "content-script" }): Promise<{ result: string }> {
+  async function fillOnLoad(
+    caller: Caller & { kind: "content-script" },
+    sendsTo: string[],
+  ): Promise<{ result: string }> {
+    const { tabId } = caller;
     const skipped = { result: "skipped" };
     try {
-      const url = fillableUrl(caller.url);
-      if (caller.frameId !== 0 || !url || isInsecure(url) || !accounts.anyUnlocked) return skipped;
-      if (!(await getSettings()).fillOnLoad) return skipped;
-      const { tabId } = caller;
-      if (!sameFillableOrigin((await browser.tabs.get(tabId)).url, caller.url)) return skipped;
-      const login = loneLogin(await accounts.logins(url, { tabId }), url.hostname);
+      if (!accounts.anyUnlocked || !(await getSettings()).fillOnLoad) return skipped;
+      const url = pageToFill(caller, (await browser.tabs.get(tabId)).url, sendsTo);
+      // the user chose another site's login for this tab (the popup's search): theirs to fill
+      if (!url || memory.linkedLogin(tabId, url.hostname)) return skipped;
+      const login = loneLogin(await accounts.loginSites(url, { tabId }), url);
       if (!login) return skipped;
-      const result = await fillLogin(tabId, login.ref, async (origin, username, password) => {
-        const reply = (await relay(tabId, { type: "fill-on-load", origin, username, password }, 0)) as
-          | { result: string }
-          | undefined;
-        return reply?.result ?? "no-fields";
-      });
-      return { result };
+      const fill = async (origin: string, username: string, password: string | null) => {
+        // the tab moved on meanwhile: this login was picked for the page that asked
+        if (origin !== url.origin) return "skipped";
+        const reply = await relay(tabId, { type: "fill-on-load", origin, username, password }, 0);
+        return (reply as { result: string } | undefined)?.result ?? "skipped";
+      };
+      return { result: await fillLogin(tabId, login.ref, fill, false) };
     } catch {
-      // locked meanwhile, Touch ID declined, the tab gone: a load says nothing
+      // locked meanwhile, Touch ID declined, a login that asks for the master password, the tab gone
       return skipped;
     }
   }
@@ -1765,12 +1767,14 @@ export default defineBackground(() => {
   /**
    * Fills the login `ref` names with `fill`. A username-only step (a multi-step sign-in) gets just
    * the username, and the choice is remembered for the next step; the password is read (macOS may
-   * ask for Touch ID) only for a form with a password field.
+   * ask for Touch ID) only for a form with a password field. `chosen`: by the user, so it's listed
+   * first next time (docs/last-used.md).
    */
   async function fillLogin(
     tabId: number,
     ref: string,
     fill: (origin: string, username: string, password: string | null) => Promise<string>,
+    chosen = true,
   ): Promise<string> {
     const url = await tabUrl(tabId);
     if (!url) throw new Error(t("menu_couldnt_fill"));
@@ -1779,7 +1783,7 @@ export default defineBackground(() => {
     const { username } = isLinked ? linked : await accounts.login(url, ref);
     // listed first on the site next time; a login of another site linked to the tab isn't the site's
     const used = (hostname: string) => {
-      if (!isLinked) void lastUsed.used(hostname, parseRef(ref).account, ref).catch(() => {});
+      if (chosen && !isLinked) void lastUsed.used(hostname, parseRef(ref).account, ref).catch(() => {});
     };
     const result = await fill(url.origin, username, null);
     if (result === "filled") {

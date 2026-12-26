@@ -25,7 +25,7 @@ import {
   mayTakeNewPassword,
   oneTimeCodeGroup,
 } from "@/src/autofill/fields.ts";
-import { mayFillOnLoad } from "@/src/autofill/fill-on-load.ts";
+import { LoadFill } from "@/src/autofill/fill-on-load.ts";
 import { HostedMenus } from "@/src/autofill/hosted-menus.ts";
 import { InlineMenu } from "@/src/autofill/inline-menu.ts";
 import { MenuHost } from "@/src/autofill/menu-host.ts";
@@ -34,6 +34,7 @@ import { SaveCardHost } from "@/src/autofill/save-card-host.ts";
 import { SentForms } from "@/src/autofill/sent-forms.ts";
 import { deepActiveElement, deepQueryAll, deepTarget, formOf, isFocused } from "@/src/autofill/shadow.ts";
 import { isGone } from "@/src/autofill/submission.ts";
+import { isPlainlyVisible } from "@/src/autofill/visibility.ts";
 import { setupImages, setupLinks } from "@/src/codes/candidates.ts";
 import { FILL_MATCHES } from "@/src/config.ts";
 import {
@@ -718,9 +719,13 @@ export default defineContentScript({
         return false;
       }
       if (message.type === "fill-on-load") {
-        // the user may have typed since the background was asked, or the form changed
-        const ok = !typedByUser && mayFillOnLoad(document);
-        sendResponse({ result: ok ? fillCredentials(message.origin, message.username, message.password) : "skipped" });
+        const result = loadFill.fill(message.origin, message.username, message.password);
+        if (result === "filled" && menu.isOpen) {
+          // opened on a field the page focused itself: there's nothing left to choose
+          dismissed = menu.anchor;
+          menu.close();
+        }
+        sendResponse({ result });
         return false;
       }
       if (message.type === "fill-one-time-code") {
@@ -857,26 +862,15 @@ export default defineContentScript({
       }
     }
 
-    // fill on load (docs/fill-on-load.md): anything the user typed on the page stays theirs
-    let typedByUser = false;
-    ctx.addEventListener(
-      document,
-      "input",
-      (event) => {
-        if (event.isTrusted) typedByUser = true;
-      },
-      { capture: true },
-    );
-
-    /** Asks the background to fill the sign-in form, once, if the page is a top frame showing one (it may render late). */
-    async function fillOnLoad() {
-      for (const wait of [0, 1000, 3000]) {
-        if (wait) await new Promise((done) => setTimeout(done, wait));
-        if (typedByUser || document.visibilityState !== "visible") return;
-        if (mayFillOnLoad(document)) {
-          await send({ type: "fill-on-load" }).catch(() => {});
-          return;
-        }
+    // fill on load (docs/fill-on-load.md): the page itself only, never a frame. It hears the user from
+    // the start, as they may be typing before the settings are read.
+    const loadFill = new LoadFill({
+      ask: (sendsTo) => send({ type: "fill-on-load", sendsTo }),
+      isVisible: (field) => isPlainlyVisible(field, menu.element ? [menu.element] : []),
+    });
+    if (window === window.top) {
+      for (const type of ["input", "keydown", "compositionstart", "paste", "pointerdown"] as const) {
+        ctx.addEventListener(window, type, (event) => loadFill.heard(event), { capture: true, passive: true });
       }
     }
 
@@ -895,7 +889,7 @@ export default defineContentScript({
       )
       .then((fill) => {
         if (!minimal) offerFor(deepActiveElement());
-        if (fill && window === window.top) void fillOnLoad();
+        if (fill && window === window.top) void loadFill.start();
       });
   },
 });

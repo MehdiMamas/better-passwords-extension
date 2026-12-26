@@ -7,6 +7,7 @@ On a site with two or more saved logins, the one last filled there is listed fir
 A login filled from our UI: the inline menu, or the popup's list for the tab. Both go through `fillLogin` in the background, which records it once the fill succeeds (the username step, or the password). Not recorded:
 
 - a login of another site, filled from the popup's search (it isn't the site's own)
+- a login filled as the page loads: nobody chose it ([fill-on-load.md](fill-on-load.md))
 - a passkey sign-in, and logins filled into our own sign-in and unlock forms
 - anything the user typed or pasted themselves
 

@@ -1,57 +1,301 @@
-import { describe, expect, it } from "vitest";
-import type { LoginRef } from "../../src/accounts/registry.ts";
-import { mayFillOnLoad } from "../../src/autofill/fill-on-load.ts";
-import { loneLogin } from "../../src/background/fill-on-load.ts";
-
-const login = (extra: Partial<LoginRef> = {}): LoginRef => ({ ref: "a", account: "apple", username: "sam", ...extra });
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOOK_FOR_MS, LOOK_MS, LoadFill, signInToFill } from "../../src/autofill/fill-on-load.ts";
+import { loneLogin, pageToFill } from "../../src/background/fill-on-load.ts";
+import { setAllowedInsecureHosts } from "../../src/url-policy.ts";
 
 describe("loneLogin", () => {
-  it("takes the only login of the page's own host", () => {
-    expect(loneLogin([login()], "example.test")).toEqual(login());
-    expect(loneLogin([login({ site: "example.test" })], "example.test")).toBeDefined();
+  const login = (ref: string, ...sites: string[]) => ({ ref, sites });
+  const at = (url: string, ...logins: ReturnType<typeof login>[]) => loneLogin(logins, new URL(url))?.ref;
+
+  it("takes the only login saved for the page's origin, as a host or a URL", () => {
+    expect(at("https://example.test/in", login("a", "example.test"))).toBe("a");
+    expect(at("https://example.test/in", login("a", "https://example.test/login"))).toBe("a");
+    expect(at("https://example.test/in", login("a", "http://example.test"))).toBe("a");
+    expect(at("https://example.test/in", login("a", "other.test", "example.test"))).toBe("a");
   });
 
-  it("takes none of several, or of none", () => {
-    expect(loneLogin([login(), login({ ref: "b" })], "example.test")).toBeUndefined();
-    expect(loneLogin([], "example.test")).toBeUndefined();
+  it("takes none of several", () => {
+    expect(at("https://example.test/", login("a", "example.test"), login("b", "example.test"))).toBeUndefined();
   });
 
-  it("takes none saved for a related domain or another host", () => {
-    expect(loneLogin([login({ site: "files.example.test", elsewhere: true })], "home.example.test")).toBeUndefined();
-    expect(loneLogin([login({ site: "files.example.test" })], "home.example.test")).toBeUndefined();
+  it("takes none saved for a parent, a subdomain or a related domain", () => {
+    for (const site of ["example.test", "a.www.example.test", "files.example.test", "example.org"])
+      expect(at("https://www.example.test/", login("a", site))).toBeUndefined();
+  });
+
+  it("counts only the page's own: a related domain's login makes no difference", () => {
+    expect(at("https://www.example.test/", login("a", "www.example.test"), login("b", "files.example.test"))).toBe("a");
+  });
+
+  it("takes none that doesn't say what it's saved for", () => {
+    expect(at("https://example.test/", login("a"))).toBeUndefined();
+    expect(at("https://example.test/", login("a", "", "androidapp://example.test"))).toBeUndefined();
+  });
+
+  it("tells two services on one host apart by their port", () => {
+    expect(at("https://nas.test:5001/", login("a", "https://nas.test:5001"))).toBe("a");
+    expect(at("https://nas.test:5001/", login("a", "https://nas.test:8443"))).toBeUndefined();
+    expect(at("https://nas.test:5001/", login("a", "nas.test"))).toBeUndefined();
+    expect(at("http://localhost:3000/", login("a", "http://localhost:4000"))).toBeUndefined();
+    // accounts keep only "localhost" for a project on this computer, whatever its port
+    expect(at("http://localhost:3000/", login("a", "localhost"))).toBe("a");
   });
 });
 
-describe("mayFillOnLoad", () => {
-  const page = (html: string) => {
-    document.body.innerHTML = html;
-    return document;
+describe("pageToFill", () => {
+  afterEach(() => setAllowedInsecureHosts([]));
+  const page = (url: string, { frameId = 0, tab = url, sendsTo = [] as string[] } = {}) =>
+    pageToFill({ url, frameId }, tab, sendsTo)?.href;
+
+  it("fills the tab's own page, over https or on this computer", () => {
+    expect(page("https://example.test/login")).toBe("https://example.test/login");
+    expect(page("http://localhost:3000/")).toBe("http://localhost:3000/");
+  });
+
+  it("never fills plain http, not even on a local host the user allowed", () => {
+    setAllowedInsecureHosts(["nas.local"]);
+    expect(page("http://example.test/")).toBeUndefined();
+    expect(page("http://nas.local/")).toBeUndefined();
+  });
+
+  it("never fills a frame, nor a page the tab has left", () => {
+    expect(page("https://example.test/", { frameId: 3 })).toBeUndefined();
+    expect(page("https://example.test/", { tab: "https://other.test/" })).toBeUndefined();
+    expect(page("https://example.test/", { tab: "http://example.test/" })).toBeUndefined();
+  });
+
+  it("only fills a form that's sent to the page's own site, encrypted", () => {
+    const from = (...sendsTo: string[]) => page("https://www.example.com/", { sendsTo }) !== undefined;
+    expect(from("https://www.example.com")).toBe(true);
+    expect(from("https://login.example.com")).toBe(true);
+    expect(from("http://www.example.com")).toBe(false);
+    expect(from("https://evil.test")).toBe(false);
+    expect(from("https://www.example.com", "https://evil.test")).toBe(false);
+    expect(from("mailto:")).toBe(false);
+    // two people's pages on shared hosting are two sites
+    expect(page("https://alice.github.io/", { sendsTo: ["https://mallory.github.io"] })).toBeUndefined();
+  });
+});
+
+const USER = `<input id="u" type="email" autocomplete="username">`;
+const PASS = `<input id="p" type="password" autocomplete="current-password">`;
+const input = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+/** happy-dom lays nothing out: every field gets a size, but those marked `gone`. */
+function draw(html: string) {
+  document.body.innerHTML = html;
+  for (const el of document.querySelectorAll("input")) {
+    const size = el.hasAttribute("data-gone") ? 0 : 30;
+    el.getBoundingClientRect = () => ({ width: size, height: size }) as DOMRect;
+  }
+}
+
+describe("signInToFill", () => {
+  const found = (html: string, isVisible: (el: HTMLInputElement) => boolean = () => true) => {
+    draw(html);
+    return signInToFill(document, isVisible)?.password.id;
   };
-  // happy-dom lays nothing out: give fields a size, as isGone asks
-  const sized = (doc: Document) => {
-    for (const el of doc.querySelectorAll("input"))
-      el.getBoundingClientRect = () => ({ width: 200, height: 30 }) as DOMRect;
-    return doc;
-  };
-  const form = (user = "", pass = "", passAttrs = `autocomplete="current-password"`) =>
-    `<form><input id="u" type="email" autocomplete="username" value="${user}"><input id="p" type="password" ${passAttrs} value="${pass}"></form>`;
 
-  it("accepts an empty sign-in form", () => {
-    expect(mayFillOnLoad(sized(page(form())))).toBe(true);
+  it("finds an empty sign-in, in a form or outside any", () => {
+    expect(found(`<form>${USER}${PASS}</form>`)).toBe("p");
+    expect(found(`<div>${USER}${PASS}</div>`)).toBe("p");
   });
 
-  it("refuses a form with something in it", () => {
-    expect(mayFillOnLoad(sized(page(form("sam"))))).toBe(false);
-    expect(mayFillOnLoad(sized(page(form("", "secret"))))).toBe(false);
+  it("leaves out one with something in it already", () => {
+    expect(found(`<form><input type="email" autocomplete="username" value="sam">${PASS}</form>`)).toBeUndefined();
+    expect(found(`<form>${USER}<input type="password" autocomplete="current-password" value="x"></form>`)).toBe(
+      undefined,
+    );
   });
 
-  it("refuses a sign-up, a page that may be one, and several password fields", () => {
-    expect(mayFillOnLoad(sized(page(form("", "", `autocomplete="new-password"`))))).toBe(false);
-    expect(mayFillOnLoad(sized(page(form("", "", ""))))).toBe(false);
-    expect(mayFillOnLoad(sized(page(form() + form())))).toBe(false);
+  it.each([
+    ["a sign-up", `<form>${USER}<input type="password" autocomplete="new-password"></form>`],
+    ["a password with its confirmation", `<form>${USER}<input type="password"><input type="password"></form>`],
+    ["a page that may be a sign-up", `<form>${USER}<input type="password"></form>`],
+    ["a change of password", `<form>${USER}${PASS}<input type="password" autocomplete="new-password"></form>`],
+    ["two sign-ins", `<form>${USER}${PASS}</form><form>${USER}${PASS}</form>`],
+    ["a password asked for on its own", `<form>${PASS}<button>Delete account</button></form>`],
+    ["a username step", `<form>${USER}</form>`],
+    ["an account field after the password", `<form>${PASS}${USER}</form>`],
+    ["an account field that isn't drawn", `<form><input data-gone autocomplete="username">${PASS}</form>`],
+  ])("leaves out %s", (_, html) => {
+    expect(found(html)).toBeUndefined();
   });
 
-  it("refuses a page without a password field", () => {
-    expect(mayFillOnLoad(sized(page(`<form><input type="email" autocomplete="username"></form>`)))).toBe(false);
+  it("leaves out a form with a field one can't see, whichever it is", () => {
+    const html = `<form><input id="trap" type="text">${USER}${PASS}</form>`;
+    expect(found(html)).toBe("p");
+    for (const hidden of ["trap", "u", "p"]) expect(found(html, (el) => el.id !== hidden)).toBeUndefined();
+  });
+
+  it("says where the form is sent, by itself or by a button", () => {
+    const sendsTo = (html: string) => {
+      draw(html);
+      return signInToFill(document, () => true)?.sendsTo;
+    };
+    expect(sendsTo(`<form>${USER}${PASS}</form>`)).toEqual([]);
+    expect(sendsTo(`<form action="javascript:void(0)">${USER}${PASS}</form>`)).toEqual([]);
+    expect(sendsTo(`<form action="https://evil.test/x">${USER}${PASS}</form>`)).toEqual(["https://evil.test"]);
+    expect(sendsTo(`<form>${USER}${PASS}<button formaction="http://evil.test">Go</button></form>`)).toEqual([
+      "http://evil.test",
+    ]);
+    // a field named "action" hides the form's own property
+    expect(
+      sendsTo(`<form action="https://evil.test"><input type="hidden" name="action">${USER}${PASS}</form>`),
+    ).toEqual(["https://evil.test"]);
+  });
+});
+
+describe("LoadFill", () => {
+  let visible = true;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visible = true;
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (visible ? "visible" : "hidden"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A page's fill, with a background that answers `answer` ms after it's asked. */
+  function load(answer = 0) {
+    const asked: string[][] = [];
+    const results: string[] = [];
+    const fill = new LoadFill({
+      isVisible: () => true,
+      ask: async (sendsTo) => {
+        asked.push(sendsTo);
+        results.push(fill.fill(location.origin, "sam", null));
+        await new Promise((done) => setTimeout(done, answer));
+        results.push(fill.fill(location.origin, "sam", "pw"));
+      },
+    });
+    void fill.start();
+    return { fill, asked, results };
+  }
+  const user = (type: string, target?: HTMLElement, more: object = {}) =>
+    ({ type, isTrusted: true, target, composedPath: () => [target], ...more }) as unknown as Event;
+  const SIGN_IN = `<form>${USER}${PASS}</form>`;
+
+  it("fills the page's sign-in once it has settled, and only once", async () => {
+    draw(SIGN_IN);
+    const { results, asked, fill } = load();
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    expect(results).toEqual(["needs-password", "filled"]);
+    expect([input("u").value, input("p").value]).toEqual(["sam", "pw"]);
+    // the next view of the same page, signed out again
+    draw(SIGN_IN);
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS * 2);
+    expect(asked).toHaveLength(1);
+    expect(fill.fill(location.origin, "sam", "pw")).toBe("skipped");
+    expect(input("p").value).toBe("");
+  });
+
+  it("fills nothing the page didn't ask for", () => {
+    draw(SIGN_IN);
+    const fill = new LoadFill({ ask: async () => {}, isVisible: () => true });
+    expect(fill.fill(location.origin, "sam", "pw")).toBe("skipped");
+    expect(input("p").value).toBe("");
+  });
+
+  it("fills nothing meant for another origin", async () => {
+    draw(SIGN_IN);
+    const results: string[] = [];
+    const fill = new LoadFill({
+      isVisible: () => true,
+      ask: async () => void results.push(fill.fill("https://other.test", "sam", "pw")),
+    });
+    void fill.start();
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    expect(results).toEqual(["origin-mismatch"]);
+    expect(input("p").value).toBe("");
+  });
+
+  it("finds a form drawn late, but not one that comes long after the page loaded", async () => {
+    draw("");
+    const late = load();
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS / 2);
+    draw(SIGN_IN);
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 3);
+    expect(late.results).toContain("filled");
+
+    draw("");
+    const tooLate = load();
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS + LOOK_MS);
+    draw(SIGN_IN);
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS);
+    expect(tooLate.asked).toEqual([]);
+  });
+
+  it("waits for a form still being drawn, which may turn out to be a sign-up", async () => {
+    draw(SIGN_IN);
+    const { asked } = load();
+    await vi.advanceTimersByTimeAsync(LOOK_MS / 2);
+    draw(`<form>${USER}${PASS}<input type="password" autocomplete="new-password"></form>`);
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS);
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ["typed", user("input")],
+    ["pressed a key", user("keydown", undefined, { key: "a" })],
+    ["pasted", user("paste")],
+  ])("stops for good once the user has %s, also while the login is being read", async (_, event) => {
+    draw(SIGN_IN);
+    const before = load();
+    before.fill.heard(event);
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS);
+    expect(before.asked).toEqual([]);
+
+    const during = load(1000);
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    during.fill.heard(event);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(during.results).toEqual(["needs-password", "skipped"]);
+    expect(input("p").value).toBe("");
+  });
+
+  it("takes a press in a field for the user's, but not one elsewhere, a modifier, or the page's own events", async () => {
+    draw(`${SIGN_IN}<button id="cookies">OK</button>`);
+    const pressed = load();
+    pressed.fill.heard(user("pointerdown", input("u")));
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS);
+    expect(pressed.asked).toEqual([]);
+
+    const others = load();
+    others.fill.heard(user("pointerdown", document.getElementById("cookies") as HTMLElement));
+    others.fill.heard(user("keydown", undefined, { key: "Shift" }));
+    others.fill.heard(new Event("input"));
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    expect(others.results).toContain("filled");
+  });
+
+  it("fills nothing when the form changes while the login is read", async () => {
+    for (const change of [
+      () => document.querySelector("form")?.setAttribute("action", "https://evil.test"),
+      () => document.querySelector("form")?.insertAdjacentHTML("beforeend", `<input type="text">`),
+      () => draw(SIGN_IN),
+    ]) {
+      draw(SIGN_IN);
+      const { results } = load(1000);
+      await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+      change();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(results).toEqual(["needs-password", "skipped"]);
+      expect(input("p").value).toBe("");
+    }
+  });
+
+  it("waits for a tab opened behind another to be shown", async () => {
+    draw(SIGN_IN);
+    visible = false;
+    const { asked, results } = load();
+    await vi.advanceTimersByTimeAsync(LOOK_FOR_MS * 3);
+    expect(asked).toEqual([]);
+    visible = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    expect(results).toContain("filled");
   });
 });

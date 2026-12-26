@@ -1,0 +1,54 @@
+# Fill on page load
+
+A setting, off by default (Settings, What to suggest, "Fill on page load"; `fillOnLoad`): when a page loads with a sign-in form and exactly one login is saved for it, the form is filled without a click. Nothing is ever sent for the user.
+
+Every other fill has a person who looks at the page and chooses. This one has nobody, so it fills only where nothing is in doubt, and otherwise does nothing and says nothing: the menu is still there.
+
+## When it fills
+
+All of these, or nothing is filled:
+
+| What | Why |
+|---|---|
+| The setting is on, and an account is unlocked | A page load never asks to unlock |
+| The page is the tab itself, never a frame, whatever its origin | A frame can be hidden or covered by the page around it, which it can't see |
+| `https:`, or this computer (`localhost`). Not a local http host the user allowed ([local-http.md](local-http.md)) | On plain http, anyone on the network can put a form in the page |
+| The page isn't served sandboxed (a CSP `sandbox`) | It has its host's address but isn't its host's: often a file someone uploaded |
+| Exactly one login is saved for this very origin | See below |
+| Exactly one password field, surely a sign-in's, with the account's field before it | Not a sign-up, a change of password, or a password asked for on its own, which may confirm a payment or a deletion |
+| Its form is sent to the page's own site, over https (each button's `formaction` too) | HTML put into a page could send the form elsewhere without running any script |
+| Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
+| The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked, tiny, or under something | Hidden fields collect what nobody sees filled |
+| The user hasn't typed or pasted on the page, pressed a key, or pressed on a field | They're signing in themselves |
+
+**One login, this origin.** Only logins saved for this very host count: none of a parent, a subdomain or a related domain, though the menu lists those. A login that doesn't say its site doesn't count either (a Bitwarden regular expression, a Strongbox entry without a URL). A saved port has to be the page's. Without one, the site is on the usual port, except on this computer, where accounts keep only `localhost`. A login in an account that's locked isn't known, so it can't count as a second one.
+
+## When it looks
+
+From when the page is first shown (a tab opened behind another waits), four times a second for 5 seconds (`LoadFill` in `src/autofill/fill-on-load.ts`). A form has to be the same twice in a row: one drawn piece by piece may turn out to be a sign-up.
+
+It asks once per page load, whatever comes of it. So a form a script draws just after the load is filled, but a sign-in the user goes to later in a single-page app isn't, nor is the one shown after signing out there.
+
+## How it fills
+
+1. The content script finds the form and asks the background (`fill-on-load`), with the origins the form is sent to.
+2. The background checks the page from what the browser says about it, not the content script, and looks for the one login (`src/background/fill-on-load.ts`).
+3. It fills through `fillLogin`, like the menu. The password is read only once the content script has said again that the form wants it. If the tab has moved to another origin, nothing is sent.
+4. The content script fills only a form it asked about itself, and only if everything above still holds and the form hasn't changed. That check and the fill are one step, so no key press comes between them.
+
+A page load isn't the user choosing a login, so it doesn't count as the last used one ([last-used.md](last-used.md)).
+
+## Cases
+
+| Situation | What happens |
+|---|---|
+| macOS asks for Touch ID before Apple Passwords gives a password | It asks as the page loads. Declined, nothing is filled, and it isn't asked again on that page. Typing meanwhile stops the fill. |
+| A Bitwarden login that asks for the master password again | Not filled |
+| The page focused its field, so our menu is open | Filled, and the menu closes |
+| A cookie banner over the form | Not filled while it's there; filled if it goes within the 5 seconds |
+| A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
+| The form is sent to a sign-in service on another domain | Not filled |
+
+## What it can't prevent
+
+A script running in the page's own origin (a cross-site scripting hole, or a compromised script the site loads) can read whatever is filled there. With a menu, it gets the password when the user signs in. With this setting, it gets it when the page loads. That's true of every password manager that fills on load, and why the setting is off until the user turns it on. An overlay that lets clicks through (`pointer-events: none`) isn't seen as covering a field.

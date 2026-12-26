@@ -1,42 +1,220 @@
-import { type BrowserContext, expect as check } from "@playwright/test";
-import { type Envelope, expect, extensionPage, PAIRING_CODE, saveSettings, test } from "./fixtures.ts";
+import type { BrowserContext, Page } from "@playwright/test";
+import { expect, extensionPage, PAIRING_CODE, setSettings, test } from "./fixtures.ts";
 
-// Fill on load (docs/fill-on-load.md): a page with one saved login is filled as it loads, when the
-// setting is on and the vault is unlocked; with it off, or locked, nothing is.
+// Fill on load (docs/fill-on-load.md): the page, its content script and the background together. Which
+// forms count, and when the user has taken over, is in test/unit/fill-on-load.test.ts; which fields are
+// plainly visible, in visibility.spec.ts. A refusal is paired with a page that is filled, so a fill that
+// never works doesn't pass for one that's refused.
+
+/** Longer than the content script looks for a form (LOOK_FOR_MS), for tests of what isn't filled. */
+const NOT_FILLED_AFTER = 6_000;
 
 async function unlock(context: BrowserContext) {
-  const { page, ask } = await extensionPage(context);
-  check(((await ask({ type: "request-code" })) as Envelope).ok).toBe(true);
-  check(((await ask({ type: "verify-code", code: PAIRING_CODE })) as Envelope).ok).toBe(true);
+  const { page, send } = await extensionPage(context);
+  await send({ type: "request-code" });
+  await send({ type: "verify-code", code: PAIRING_CODE });
   await page.close();
 }
 
-test("fills a one-login page as it loads, when the setting is on", async ({ context, siteUrl }) => {
-  await saveSettings(context, { fillOnLoad: true });
+async function turnOn(context: BrowserContext) {
+  await setSettings(context, { fillOnLoad: true });
   await unlock(context);
-  const page = await context.newPage();
-  await page.goto(`${siteUrl}/login.html`);
+}
+
+const FIELDS = `<label>Email <input id="user" type="email" autocomplete="username"></label>
+  <label>Password <input id="pass" type="password" autocomplete="current-password"></label><button>Sign in</button>`;
+
+/** Serves sign-in pages at real addresses: each path of `site` with its own form tag and headers. */
+async function serve(context: BrowserContext, site: string, pages: Record<string, { form?: string; csp?: string }>) {
+  await context.route(`${site}/**`, (route) => {
+    const { form = "<form>", csp } = pages[new URL(route.request().url()).pathname] ?? {};
+    return route.fulfill({
+      contentType: "text/html",
+      ...(csp ? { headers: { "content-security-policy": csp } } : {}),
+      body: `<!doctype html><title>Sign in</title>${form}${FIELDS}</form>`,
+    });
+  });
+}
+
+async function expectFilled(page: Page) {
   await expect(page.locator("#user")).toHaveValue("e2e-user");
   await expect(page.locator("#pass")).toHaveValue("e2e-pass");
-});
+}
 
-test("fills nothing with the setting off", async ({ context, siteUrl }) => {
-  await saveSettings(context, { fillOnLoad: false });
-  await unlock(context);
-  const page = await context.newPage();
-  await page.goto(`${siteUrl}/login.html`);
-  // the content script tries for 3 s after the load
-  await page.waitForTimeout(4000);
+async function expectEmpty(page: Page) {
   await expect(page.locator("#user")).toHaveValue("");
   await expect(page.locator("#pass")).toHaveValue("");
+}
+
+test("fills a page as it loads once it's turned on, never with it off or the vault locked", async ({
+  context,
+  siteUrl,
+  passwordReads,
+}) => {
+  const page = await context.newPage();
+  await test.step("off, which it is until the user turns it on", async () => {
+    await unlock(context);
+    await page.goto(`${siteUrl}/login.html`);
+    await page.waitForTimeout(NOT_FILLED_AFTER);
+    await expectEmpty(page);
+  });
+  await test.step("on", async () => {
+    await setSettings(context, { fillOnLoad: true });
+    await page.goto(`${siteUrl}/login.html`);
+    await expectFilled(page);
+    expect(passwordReads()).toBe(1);
+  });
+  await test.step("locked: it fills nothing, and asks nothing", async () => {
+    const { page: ours, send } = await extensionPage(context);
+    await send({ type: "lock" });
+    await ours.close();
+    await page.goto(`${siteUrl}/login.html`);
+    await page.waitForTimeout(NOT_FILLED_AFTER);
+    await expectEmpty(page);
+    expect(page.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
+    expect(passwordReads()).toBe(1);
+  });
 });
 
-test("fills nothing while the vault is locked, and asks nothing", async ({ context, siteUrl }) => {
-  await saveSettings(context, { fillOnLoad: true });
+test("fills a field the page focused itself, under its open menu, and closes the menu", async ({
+  context,
+  siteUrl,
+}) => {
+  await turnOn(context);
+  await context.route("**/autofocus", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Sign in</title><form>${FIELDS.replace("<input ", "<input autofocus ")}</form>`,
+    }),
+  );
   const page = await context.newPage();
+  await page.goto(`${siteUrl}/autofocus`);
+  await expectFilled(page);
+  await expect.poll(() => page.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
+});
+
+test("never fills a frame, of the page's own origin or another", async ({ context, siteUrl, passwordReads }) => {
+  await turnOn(context);
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/framed-login.html`);
+  const other = siteUrl.replace("localhost", "127.0.0.1");
+  // another site around a page we'd fill on its own
+  const around = await context.newPage();
+  await around.goto(`${other}/welcome.html`);
+  await around.evaluate((src) => {
+    const frame = document.createElement("iframe");
+    frame.id = "widget";
+    frame.style.cssText = "width: 600px; height: 400px";
+    frame.src = src;
+    document.body.append(frame);
+  }, `${siteUrl}/login.html`);
+  await around.waitForTimeout(NOT_FILLED_AFTER);
+  await page.bringToFront();
+  await page.waitForTimeout(NOT_FILLED_AFTER);
+  for (const framed of [page, around]) {
+    const form = framed.frameLocator("#widget");
+    await expect(form.locator("#user")).toHaveValue("");
+    await expect(form.locator("#pass")).toHaveValue("");
+  }
+  expect(passwordReads()).toBe(0);
   await page.goto(`${siteUrl}/login.html`);
-  await page.waitForTimeout(4000);
-  await expect(page.locator("#user")).toHaveValue("");
-  await expect(page.locator("#pass")).toHaveValue("");
-  expect(page.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
+  await expectFilled(page);
+});
+
+test.describe("on a site with a login", () => {
+  test.use({
+    // Playwright reads a bare array here as [value, options], so the list goes in a pair of its own
+    vaultEntries: [
+      [
+        { hostname: "www.shop.test", username: "e2e-user", password: "e2e-pass" },
+        { hostname: "two.test", username: "work", password: "pw" },
+        { hostname: "two.test", username: "home", password: "pw" },
+        {
+          hostname: "files.shop.test",
+          username: "files",
+          password: "pw",
+          alsoOfferedOn: ["home.shop.test", "www.shop.test"],
+        },
+      ],
+      { scope: "test" },
+    ],
+  });
+
+  test("fills only the one login of the page's own origin, over https, in a form that stays there", async ({
+    context,
+    passwordReads,
+  }) => {
+    const pages = {
+      "/sandboxed": { csp: "sandbox allow-scripts allow-forms" },
+      "/downgraded": { form: `<form method="post" action="http://www.shop.test/login">` },
+      "/elsewhere": { form: `<form method="post" action="https://evil.test/login">` },
+      "/login": { form: `<form method="post" action="https://accounts.shop.test/login">` },
+    };
+    for (const site of ["https://www.shop.test", "http://www.shop.test", "https://home.shop.test", "https://two.test"])
+      await serve(context, site, pages);
+    await turnOn(context);
+    const page = await context.newPage();
+    for (const [why, url] of [
+      ["plain http, which anyone on the network can write", "http://www.shop.test/login"],
+      ["a login saved for a related domain only", "https://home.shop.test/login"],
+      ["two logins", "https://two.test/login"],
+      ["a sandboxed page, which isn't its host's", "https://www.shop.test/sandboxed"],
+      ["a form sent unencrypted", "https://www.shop.test/downgraded"],
+      ["a form sent to another site", "https://www.shop.test/elsewhere"],
+    ] as const) {
+      await test.step(`not: ${why}`, async () => {
+        await page.goto(url);
+        await page.waitForTimeout(NOT_FILLED_AFTER);
+        await expectEmpty(page);
+      });
+    }
+    expect(passwordReads()).toBe(0);
+    await page.goto("https://www.shop.test/login");
+    await expectFilled(page);
+  });
+});
+
+test("leaves the form to a user already typing", async ({ context, siteUrl, passwordReads }) => {
+  await turnOn(context);
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/login.html`, { waitUntil: "commit" });
+  await page.locator("#user").pressSequentially("me", { delay: 20 });
+  // emptied again: what matters is that they're there
+  await page.locator("#user").press("Backspace");
+  await page.locator("#user").press("Backspace");
+  await page.waitForTimeout(NOT_FILLED_AFTER);
+  await expectEmpty(page);
+  expect(passwordReads()).toBe(0);
+});
+
+test("fills a form a script draws after the load, once: not the next view of the same page", async ({
+  context,
+  siteUrl,
+  passwordReads,
+}) => {
+  await turnOn(context);
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/welcome.html`);
+  const show = (path: string) =>
+    page.evaluate(
+      ([path, fields]) => {
+        history.pushState({}, "", path);
+        document.body.innerHTML = `<form>${fields}</form>`;
+      },
+      [path, FIELDS] as const,
+    );
+  await page.waitForTimeout(1_000);
+  await show("/login");
+  await expectFilled(page);
+  await show("/login-again");
+  await page.waitForTimeout(NOT_FILLED_AFTER);
+  await expectEmpty(page);
+  expect(passwordReads()).toBe(1);
+
+  // the user moves on to a sign-in in the same page, long after it loaded: the menu is for that
+  await page.goto(`${siteUrl}/welcome.html`);
+  await page.waitForTimeout(NOT_FILLED_AFTER);
+  await show("/login");
+  await page.waitForTimeout(NOT_FILLED_AFTER);
+  await expectEmpty(page);
 });

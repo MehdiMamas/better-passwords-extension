@@ -106,3 +106,59 @@ test.describe("isMenuGenuinelyVisible", () => {
     expect(await check(page)).toBe(false);
   });
 });
+
+// Whether a sign-in's field may be filled with nobody asking (docs/fill-on-load.md)
+test.describe("isPlainlyVisible", () => {
+  const FIELD = `<div id="card"><label>Password <input id="field" type="password" style="width: 200px; height: 30px"></label></div>`;
+
+  async function check(page: import("@playwright/test").Page, html: string): Promise<boolean> {
+    await page.setContent(html);
+    await page.addScriptTag({ content: `${await script}\nObject.assign(window, { isPlainlyVisible });` });
+    return page.evaluate(() => {
+      const { isPlainlyVisible } = window as unknown as {
+        isPlainlyVisible(field: Element | null | undefined, ours: Element[]): boolean;
+      };
+      const field =
+        document.querySelector("#field") ?? document.querySelector("#host")?.shadowRoot?.querySelector("#field");
+      return isPlainlyVisible(field, [...document.querySelectorAll(".ours")]);
+    });
+  }
+  const over = (attributes: string) =>
+    `${FIELD}<div ${attributes} style="position: fixed; inset: 0; background: white"></div>`;
+
+  for (const [name, html] of [
+    ["a field in view", FIELD],
+    [
+      "a field under its floating label",
+      `<label for="field" style="position: absolute; left: 60px; top: 10px; width: 150px; height: 30px">Password</label>${FIELD}`,
+    ],
+    ["a field under our own open menu", over(`class="ours"`)],
+    ["a field in a component", `<div id="host"><template shadowrootmode="open"><input id="field"></template></div>`],
+  ] as const) {
+    test(`accepts ${name}`, async ({ page }) => {
+      expect(await check(page, html)).toBe(true);
+    });
+  }
+
+  const styled = (css: string) => FIELD.replace(`id="card"`, `id="card" style="${css}"`);
+  for (const [name, html] of [
+    ["one in a transparent box", styled("opacity: 0.02")],
+    ["one in a hidden box", styled("visibility: hidden")],
+    ["one in a clipped box", styled("clip-path: inset(100%)")],
+    ["one in a masked box", styled("mask-image: linear-gradient(transparent, transparent)")],
+    ["one in a box of no height", styled("height: 0; overflow: hidden")],
+    ["one in a box shrunk away", styled("transform: scale(0.01)")],
+    ["one off to the side", styled("position: absolute; left: -9999px")],
+    ["one far down the page", styled("margin-top: 5000px")],
+    ["one with something over it", over("")],
+    ["one a pixel wide", FIELD.replace("width: 200px", "width: 1px; padding: 0; border: 0")],
+    [
+      "one in a transparent component",
+      `<div id="host" style="opacity: 0"><template shadowrootmode="open"><input id="field"></template></div>`,
+    ],
+  ] as const) {
+    test(`rejects ${name}`, async ({ page }) => {
+      expect(await check(page, html)).toBe(false);
+    });
+  }
+});

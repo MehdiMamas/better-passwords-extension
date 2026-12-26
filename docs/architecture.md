@@ -180,6 +180,10 @@ An opt-in setting (`minimalMode`, off by default) for people who don't want a me
 - **A click on the icon closes the browser's list.** The icon's press keeps focus in the field, so a browser list opened by an earlier click in the field (passkeys, saved passwords) would stay open over our menu. When the field was clicked since it got focus, the icon takes focus off the field and gives it straight back, which closes the list; focus by script doesn't reopen it (`browser-dropdown.ts`). Only then, since the page sees that blur and focus.
 - **Cheap to keep around.** Icons show only for fields in view (an `IntersectionObserver`). They follow their fields every frame only for a second after something changes (scroll, resize, page changes, animations, input), and otherwise check once a second.
 
+## Filling as the page loads
+
+An opt-in setting (`fillOnLoad`, off by default) fills a page's sign-in without a click when one login is saved for its very origin. What it takes, and why, is in [fill-on-load.md](fill-on-load.md).
+
 ## Filling (popup)
 
 How the popup is laid out, and what it shows when, is in [popup.md](popup.md).

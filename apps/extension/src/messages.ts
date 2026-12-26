@@ -118,8 +118,11 @@ export type Request =
   | { type: "list-logins"; tabId?: number }
   /** `ref`: a login from list-logins. */
   | { type: "fill"; tabId: number; ref: string }
-  /** The top frame's content script: a sign-in form has loaded, fill it if the setting is on (docs/fill-on-load.md). */
-  | { type: "fill-on-load" }
+  /**
+   * The top frame's content script: the page loaded with a sign-in form, to fill if the setting is on
+   * (docs/fill-on-load.md). `sendsTo`: the origins the form is sent to.
+   */
+  | { type: "fill-on-load"; sendsTo: string[] }
   // Filling on a local http address, allowed one host at a time (docs/local-http.md).
   /** Whether the tab is on a local http page, and whether filling is allowed there (the popup's). */
   | { type: "insecure-page"; tabId: number }
@@ -727,7 +730,7 @@ interface Responses {
   "set-account-settings": AccountSettings;
   "autofill-status": AutofillStatus;
   "menu-icons": boolean[];
-  /** "skipped": nothing was filled, for any of the reasons in docs/fill-on-load.md. */
+  /** What came of it; "skipped": nothing was filled, for any of the reasons in docs/fill-on-load.md. */
   "fill-on-load": { result: string };
   /** "open": whether the page shows it; "trustworthy": the answer; anything else: null. */
   "menu-host": boolean | null;
@@ -823,7 +826,7 @@ export const BANK_CONNECTION_NOW = "bank-connection-now";
 
 /** Messages the background relays to the autofill content script. */
 export type ContentMessage =
-  /** Fills the page's sign-in form as it loaded, if the user has typed nothing into it (see fillCredentials). */
+  /** Fills the sign-in form the page asked to have filled as it loaded, if it's still as it was (see LoadFill). */
   | { type: "fill-on-load"; origin: string; username: string; password: string | null }
   /** `password` null: fill a username-only step, or answer "needs-password" (see fillCredentials). */
   | { type: "menu-fill"; nonce: string; origin: string; username: string; password: string | null }

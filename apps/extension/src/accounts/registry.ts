@@ -40,6 +40,12 @@ export interface LoginRef {
   elsewhere?: true;
 }
 
+/** A login listed for a page, with every site its account says it's saved for (none if it doesn't say). */
+export interface PageLogin {
+  ref: string;
+  sites: readonly string[];
+}
+
 /** A login the popup's search found (docs/view-all.md). */
 export interface FoundLogin extends LoginRef {
   /** Offered on the page anyway (its logins, as autofill lists them): fills without asking. */
@@ -321,6 +327,14 @@ export class Accounts {
     const lists = await this.#fromUnlocked((account) => account.logins.forPage(page, tab));
     const logins = lists.flatMap(([account, items]) => items.map((item) => loginRef(account.id, item, page)));
     return [...logins.filter((login) => !login.elsewhere), ...logins.filter((login) => login.elsewhere)];
+  }
+
+  /** The same logins by the sites they're saved for, for a caller that needs more than "elsewhere". */
+  async loginSites(page: URL, tab?: Tab): Promise<PageLogin[]> {
+    const lists = await this.#fromUnlocked((account) => account.logins.forPage(page, tab));
+    return lists.flatMap(([account, items]) =>
+      items.map(({ id, sites }) => ({ ref: itemRef(account.id, id), sites: sites ?? [] })),
+    );
   }
 
   /**

@@ -3,6 +3,10 @@
 /** This computer: plain http fills here without asking (local development servers). */
 const THIS_COMPUTER = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+export function isThisComputer(hostname: string): boolean {
+  return THIS_COMPUTER.has(hostname);
+}
+
 /** Names only a local network resolves, and Tailscale's (resolved inside the tailnet only). */
 const LOCAL_SUFFIXES = [".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".ts.net"];
 

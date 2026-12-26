@@ -450,6 +450,16 @@ describe("the popup's settings", () => {
     expect(world.settings).toMatchObject({ hidePasskeyList: false, hideAddressList: false });
   });
 
+  it("fills pages as they load only once the user turns that on", async () => {
+    const { world, answer } = appleBackground({ state: "unlocked" });
+    await openPage("popup", answer);
+    await open("settings", "suggest");
+    expect(field(words("popup_fill_on_load")).checked).toBe(false);
+    field(words("popup_fill_on_load")).click();
+    await settle();
+    expect(world.settings).toMatchObject({ fillOnLoad: true });
+  });
+
   it("a page goes back to the one under it, and home follows what changed", async () => {
     const { answer } = appleBackground({ state: "unlocked" });
     const page = await openPage("popup", answer);

@@ -27,6 +27,40 @@ function styleHidesContent(style: CSSStyleDeclaration): boolean {
   );
 }
 
+/** A field smaller than this, in pixels, isn't one a person types in. */
+const FIELD_MIN = { width: 20, height: 10 };
+
+/**
+ * Whether a field of the page is plainly there to see: in view, nothing around it hiding it, and nothing
+ * over its middle but its own label. `ours`: our own elements, which may cover it (an open menu). For a
+ * fill nobody asked for (docs/fill-on-load.md); one the user asks for takes less (see fillCredentials).
+ */
+export function isPlainlyVisible(field: HTMLInputElement, ours: readonly Element[] = []): boolean {
+  const view = field.ownerDocument.defaultView;
+  if (!view || !field.isConnected) return false;
+  // what it's drawn in: its slot, its parent, or the component it's in the shadow root of
+  const around = (el: Element): Element | null =>
+    el.assignedSlot ?? el.parentElement ?? (el.getRootNode() as Partial<ShadowRoot>).host ?? null;
+  for (let el: Element | null = field; el; el = around(el)) {
+    if (styleHidesContent(view.getComputedStyle(el))) return false;
+  }
+  const rect = field.getBoundingClientRect();
+  if (rect.width < FIELD_MIN.width || rect.height < FIELD_MIN.height) return false;
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  if (x < 0 || y < 0 || x >= view.innerWidth || y >= view.innerHeight) return false;
+  const topIn = (root: Document | ShadowRoot) => root.elementsFromPoint(x, y).find((el) => !ours.includes(el));
+  let top = topIn(field.ownerDocument);
+  // a component is what the page sees there: what's on top inside it (its own root gives the component back)
+  for (let inside = top?.shadowRoot; inside; ) {
+    const next = topIn(inside);
+    if (!next || next === top) break;
+    top = next;
+    inside = next.shadowRoot;
+  }
+  return top === field || top?.closest("label")?.control === field;
+}
+
 /** What puts an element in the top layer, where it may cover the menu. */
 const TOP_LAYER = ":popover-open, :modal, :fullscreen";
 

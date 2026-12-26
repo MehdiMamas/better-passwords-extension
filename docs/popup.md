@@ -40,7 +40,7 @@ From the top:
 | Page | What's in it |
 |---|---|
 | Settings | Automatic or Minimal, What to suggest, Browser's own suggestions, the accounts and Manage…, where new logins are saved, the Better Passwords app |
-| What to suggest | Passwords, codes, cards, strong passwords and emails, Hide My Email, email suggestions |
+| What to suggest | Passwords, filling on page load ([fill-on-load.md](fill-on-load.md)), codes, cards, strong passwords and emails, Hide My Email, email suggestions |
 | Browser's own suggestions | Its passkey and address lists, its password manager |
 | An account | Lock or Unlock, Touch ID, when it locks, passkeys (Bitwarden), Open |
 | Report, setup key | See [reports.md](reports.md) and [adding-codes.md](adding-codes.md) |
