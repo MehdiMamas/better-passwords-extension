@@ -54,7 +54,7 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
 | A private window | As in any other, if the user lets the extension run there, which browsers don't by default: the same setting, and the same unlocked accounts. Filling on load keeps nothing on disk. The tab and origin of the last read (above) are in memory, until the tab closes |
-| A script sends the form, so it says no method | Filled if the password field has no name. With one, not filled: sent before the script runs, or without it, the form would put the password in the address. Of 49 public sign-ins looked at, 15 said no method, and 9 of those had a name |
+| A script sends the form, so it says no method | Filled if the password field has no name. With one, not filled: sent before the script runs, or without it, the form would put the password in the address. Of 51 public sign-ins looked at, 17 said no method, and 10 of those had a name |
 
 ## What it can't prevent
 
