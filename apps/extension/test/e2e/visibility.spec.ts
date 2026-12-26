@@ -132,6 +132,11 @@ test.describe("isPlainlyVisible", () => {
   const partly = (part: string, css = "") =>
     boxed(`<div style="position: absolute; top: 0; bottom: 0; background: white; ${part}"></div>`, css);
 
+  /** A form's own buttons, named as what a walk up the page reads: they hide the form's own properties. */
+  const NAMED = ["assignedSlot", "parentElement", "getRootNode"]
+    .map((name) => `<button form="in" name="${name}">Help</button>`)
+    .join("");
+
   for (const [name, html] of [
     ["a field in view", FIELD],
     [
@@ -145,6 +150,7 @@ test.describe("isPlainlyVisible", () => {
     ["a right-to-left field with the site's button over its end", partly("left: 0; width: 44px", "direction: rtl")],
     ["a field with its text on the right, a button on the left", partly("left: 0; width: 44px", "text-align: right")],
     ["a field under our own open menu", over(`class="ours"`)],
+    ["one in a form with buttons named as what's around it", `<form id="in">${NAMED}${FIELD}</form>`],
     ["a field in a component", `<div id="host"><template shadowrootmode="open"><input id="field"></template></div>`],
   ] as const) {
     test(`accepts ${name}`, async ({ page }) => {
@@ -158,6 +164,10 @@ test.describe("isPlainlyVisible", () => {
     ["one in a hidden box", styled("visibility: hidden")],
     ["one in a clipped box", styled("clip-path: inset(100%)")],
     ["one in a masked box", styled("mask-image: linear-gradient(transparent, transparent)")],
+    [
+      "one in a transparent box, its form with buttons outside, named as what's around it",
+      `${NAMED}<div style="opacity: 0"><form id="in">${FIELD}</form></div>`,
+    ],
     ["one in a box of no height", styled("height: 0; overflow: hidden")],
     ["one in a box shrunk away", styled("transform: scale(0.01)")],
     ["one off to the side", styled("position: absolute; left: -9999px")],

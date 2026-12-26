@@ -90,9 +90,14 @@ function centreAndText(rect: DOMRect, style: CSSStyleDeclaration): [number, numb
 export function isPlainlyVisible(field: HTMLInputElement, ours: readonly Element[] = []): boolean {
   const view = field.ownerDocument.defaultView;
   if (!view || !field.isConnected) return false;
-  // what it's drawn in: its slot, its parent, or the component it's in the shadow root of
+  // what it's drawn in: its slot, its parent, or the component it's in the shadow root of. Read past the
+  // element's own properties: a form's fields hide them (`<button name="assignedSlot">`), and this would go
+  // round for ever, or never see the transparent box the form is in
   const around = (el: Element): Element | null =>
-    el.assignedSlot ?? el.parentElement ?? (el.getRootNode() as Partial<ShadowRoot>).host ?? null;
+    Reflect.get(Element.prototype, "assignedSlot", el) ??
+    Reflect.get(Node.prototype, "parentElement", el) ??
+    (Node.prototype.getRootNode.call(el) as Partial<ShadowRoot>).host ??
+    null;
   for (let el: Element | null = field; el; el = around(el)) {
     if (styleHidesContent(view.getComputedStyle(el))) return false;
   }

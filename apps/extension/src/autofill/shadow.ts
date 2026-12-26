@@ -21,10 +21,14 @@ export function isFocused(el: Element): boolean {
   return (el.getRootNode() as Document | ShadowRoot).activeElement === el;
 }
 
-/** The element's parent, stepping out of a shadow root to its host. */
+/**
+ * The element's parent, stepping out of a shadow root to its host. Read past the element's own properties: a
+ * form's fields hide them (`<button name="parentElement">`), which would send a walk up the page round for ever.
+ */
 export function composedParent(el: Element): Element | null {
-  if (el.parentElement) return el.parentElement;
-  const root = el.getRootNode();
+  const parent = Reflect.get(Node.prototype, "parentElement", el) as Element | null;
+  if (parent) return parent;
+  const root = Node.prototype.getRootNode.call(el);
   return root instanceof ShadowRoot ? root.host : null;
 }
 
