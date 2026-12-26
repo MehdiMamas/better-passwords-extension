@@ -866,7 +866,7 @@ export default defineContentScript({
     // the start, as they may be typing before the settings are read.
     const loadFill = new LoadFill({
       ask: (sendsTo) => send({ type: "fill-on-load", sendsTo }),
-      isVisible: (field) => isPlainlyVisible(field, menu.element ? [menu.element] : []),
+      isVisible: (field) => isPlainlyVisible(field, menuIcons.elements().concat(menu.element ?? [])),
     });
     if (window === window.top) {
       for (const type of ["input", "keydown", "compositionstart", "paste", "pointerdown"] as const) {

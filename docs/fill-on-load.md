@@ -18,7 +18,7 @@ All of these, or nothing is filled:
 | Exactly one password field, surely a sign-in's, with the account's field before it | Not a sign-up, a change of password, or a password asked for on its own, which may confirm a payment or a deletion |
 | Every form it would fill can only be sent to the page's own site, over https: by itself, and by any of its buttons, wherever on the page (`form="…"`). What counts is the address the browser makes of it, with the page's `<base>`, not how it's written. A field in a component that names a form isn't filled: it may be sent with that one | HTML put into a page could send the form elsewhere without running any script |
 | Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
-| The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked, tiny, or under something | Hidden fields collect what nobody sees filled |
+| The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked or tiny, with nothing over its middle or its corners but its own label | Hidden fields collect what nobody sees filled |
 | The user hasn't typed or pasted on the page, pressed a key, or pressed on a field | They're signing in themselves |
 
 **One login, this origin.** Only logins saved for this very host count: none of a parent, a subdomain or a related domain, though the menu lists those. A login that doesn't say its site doesn't count either (a Bitwarden regular expression, a Strongbox entry without a URL). A saved port has to be the page's. Without one, the site is on the usual port, except on this computer, where accounts keep only `localhost`. A login in an account that's locked isn't known, so it can't count as a second one.
@@ -46,6 +46,7 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | A Bitwarden login that asks for the master password again | Not filled |
 | The page focused its field, so our menu is open | Filled, and the menu closes |
 | A cookie banner over the form | Not filled while it's there; filled if it goes within the 5 seconds |
+| The site's own button or icon covers a whole end of the field, corners too ("Show password", a key) | Not filled |
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
 

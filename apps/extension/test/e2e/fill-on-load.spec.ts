@@ -24,14 +24,18 @@ async function turnOn(context: BrowserContext) {
 const FIELDS = `<label>Email <input id="user" type="email" autocomplete="username"></label>
   <label>Password <input id="pass" type="password" autocomplete="current-password"></label><button>Sign in</button>`;
 
-/** Serves sign-in pages at real addresses: each path of `site` with its own form tag and headers. */
-async function serve(context: BrowserContext, site: string, pages: Record<string, { form?: string; csp?: string }>) {
+/** Serves sign-in pages at real addresses: each path of `site` with its own form tag, fields and headers. */
+async function serve(
+  context: BrowserContext,
+  site: string,
+  pages: Record<string, { form?: string; fields?: string; csp?: string }>,
+) {
   await context.route(`${site}/**`, (route) => {
-    const { form = "<form>", csp } = pages[new URL(route.request().url()).pathname] ?? {};
+    const { form = "<form>", fields = FIELDS, csp } = pages[new URL(route.request().url()).pathname] ?? {};
     return route.fulfill({
       contentType: "text/html",
       ...(csp ? { headers: { "content-security-policy": csp } } : {}),
-      body: `<!doctype html><title>Sign in</title>${form}${FIELDS}</form>`,
+      body: `<!doctype html><title>Sign in</title>${form}${fields}</form>`,
     });
   });
 }
@@ -102,6 +106,25 @@ test("fills a field the page focused itself, under its open menu, and closes the
   await page.goto(`${siteUrl}/autofocus`);
   await expectFilled(page);
   await expect.poll(() => page.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
+});
+
+test("fills fields that our own icons are on, in minimal mode", async ({ context, siteUrl }) => {
+  await setSettings(context, { fillOnLoad: true, minimalMode: true });
+  await unlock(context);
+  // a bare field in a box the site draws: the icon is over the field's end, corners and all
+  const box = "display: inline-block; padding: 12px; border: 1px solid gray; border-radius: 4px";
+  const bare = "width: 200px; height: 24px; padding: 0; border: 0; background: none; font-size: 16px";
+  const fields = FIELDS.replace(/<input /g, `<input style="${bare}" `).replace(
+    /<input [^>]*>/g,
+    (field) => `<span style="${box}">${field}</span>`,
+  );
+  await context.route("**/boxed", (route) =>
+    route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Sign in</title><form>${fields}</form>` }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/boxed`);
+  await expect(page.locator("app-autofill-icon")).toHaveCount(2);
+  await expectFilled(page);
 });
 
 test("never fills a frame, of the page's own origin or another", async ({ context, siteUrl, passwordReads }) => {
@@ -178,19 +201,31 @@ test.describe("on a site with a login", () => {
     await expectFilled(page);
   });
 
-  // someone who gets HTML into the site's own page, but no script
-  test("fills no form that HTML put into the page could send elsewhere", async ({ context, passwordReads }) => {
+  // someone who gets HTML and CSS into the site's own page, but no script
+  test("fills no form that HTML put into the page could send elsewhere, or hide", async ({
+    context,
+    passwordReads,
+  }) => {
     const FORM = `<form id="in" method="post" action="/login">`;
+    // over all of a field but its middle, and not in its label, which may be over it
+    const COVER = `<i style="position: absolute; inset: 0; background: white; clip-path: polygon(evenodd,
+      0 0, 0 100%, 100% 100%, 100% 0, 0 0, 45% 40%, 45% 60%, 55% 60%, 55% 40%, 45% 40%)"></i>`;
+    const covered = FIELDS.replace(/<\/?label>/g, "").replace(
+      /<input [^>]*>/g,
+      (field) => `<span style="position: relative; display: inline-block">${field}${COVER}</span>`,
+    );
     await serve(context, "https://www.shop.test", {
       "/login": { form: FORM },
       "/button": { form: `<button form="in" formaction="https://evil.test">Accept cookies</button>${FORM}` },
       "/base": { form: `<base href="https://evil.test"><form method="post" action="&nbsp;">` },
+      "/covered": { form: FORM, fields: covered },
     });
     await turnOn(context);
     const page = await context.newPage();
     await expectNoneFilled(page, [
       ["a button elsewhere on the page sends it to another site", "https://www.shop.test/button"],
       ["its address only looks empty, and the page's base is another site", "https://www.shop.test/base"],
+      ["its fields are covered, all but their middle", "https://www.shop.test/covered"],
     ]);
     expect(passwordReads()).toBe(0);
     await page.goto("https://www.shop.test/login");

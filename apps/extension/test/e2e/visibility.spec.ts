@@ -125,6 +125,9 @@ test.describe("isPlainlyVisible", () => {
   }
   const over = (attributes: string) =>
     `${FIELD}<div ${attributes} style="position: fixed; inset: 0; background: white"></div>`;
+  /** The field with `more` in its box, over it. */
+  const boxed = (more: string, css = "") => `<div style="position: relative; width: 200px; height: 48px">
+    <input id="field" type="password" style="box-sizing: border-box; width: 100%; height: 100%; ${css}">${more}</div>`;
 
   for (const [name, html] of [
     ["a field in view", FIELD],
@@ -132,6 +135,8 @@ test.describe("isPlainlyVisible", () => {
       "a field under its floating label",
       `<label for="field" style="position: absolute; left: 60px; top: 10px; width: 150px; height: 30px">Password</label>${FIELD}`,
     ],
+    ["a field with round ends", boxed("", "border-radius: 99px")],
+    ["a field with a button in it", boxed(`<button style="position: absolute; right: 8px; top: 12px">Show</button>`)],
     ["a field under our own open menu", over(`class="ours"`)],
     ["a field in a component", `<div id="host"><template shadowrootmode="open"><input id="field"></template></div>`],
   ] as const) {
@@ -151,6 +156,11 @@ test.describe("isPlainlyVisible", () => {
     ["one off to the side", styled("position: absolute; left: -9999px")],
     ["one far down the page", styled("margin-top: 5000px")],
     ["one with something over it", over("")],
+    [
+      "one with something over all of it but its middle",
+      boxed(`<div style="position: absolute; inset: 0; background: white; clip-path: polygon(evenodd,
+        0 0, 0 100%, 100% 100%, 100% 0, 0 0, 90px 20px, 90px 28px, 110px 28px, 110px 20px, 90px 20px)"></div>`),
+    ],
     ["one a pixel wide", FIELD.replace("width: 200px", "width: 1px; padding: 0; border: 0")],
     [
       "one in a transparent component",
