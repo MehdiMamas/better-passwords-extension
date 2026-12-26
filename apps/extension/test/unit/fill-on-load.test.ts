@@ -128,6 +128,14 @@ describe("signInToFill", () => {
     for (const hidden of ["trap", "u", "p"]) expect(found(html, (el) => el.id !== hidden)).toBeUndefined();
   });
 
+  it("leaves out a form with a pattern, which tells the page's styles what's filled", () => {
+    const told = (field: string) => field.replace("<input ", `<input pattern="a.*" `);
+    expect(found(`<form>${told(USER)}${PASS}</form>`)).toBeUndefined();
+    expect(found(`<form>${USER}${told(PASS)}</form>`)).toBeUndefined();
+    // one that isn't filled tells nothing
+    expect(found(`<form>${USER}${PASS}${told(`<input type="search">`)}</form>`)).toBe("p");
+  });
+
   it("counts a field sent with the form wherever it is on the page", () => {
     const apart = `<input id="trap" form="in" autocomplete="username"><form id="in">${USER}</form>${PASS.replace("<input ", `<input form="in" `)}`;
     expect(found(apart)).toBe("p");

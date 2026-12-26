@@ -19,6 +19,7 @@ All of these, or nothing is filled:
 | Every form it would fill can only be sent to the page's own site, over https: by itself, and by any of its buttons, wherever on the page (`form="…"`). What counts is the address the browser makes of it, with the page's `<base>`, not how it's written. A field in a component that names a form isn't filled: it may be sent with that one | HTML put into a page could send the form elsewhere without running any script |
 | Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
 | The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked or tiny, with nothing over its middle or its corners but its own label | Hidden fields collect what nobody sees filled |
+| None of those fields has a `pattern` | It would tell the page's styles, with no script, whether what's filled matches (`:valid`) |
 | The user hasn't typed or pasted on the page, pressed a key, or pressed on a field | They're signing in themselves |
 
 **One login, this origin.** Only logins saved for this very host count: none of a parent, a subdomain or a related domain, though the menu lists those. A login that doesn't say its site doesn't count either (a Bitwarden regular expression, a Strongbox entry without a URL). A saved port has to be the page's. Without one, the site is on the usual port, except on this computer, where accounts keep only `localhost`. A login in an account that's locked isn't known, so it can't count as a second one.
@@ -52,4 +53,10 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 
 ## What it can't prevent
 
-A script running in the page's own origin (a cross-site scripting hole, or a compromised script the site loads) can read whatever is filled there. With a menu, it gets the password when the user signs in. With this setting, it gets it when the page loads. That's true of every password manager that fills on load, and why the setting is off until the user turns it on. An overlay that lets clicks through (`pointer-events: none`) isn't seen as covering a field.
+**A script in the page's own origin** (a cross-site scripting hole, or a compromised script the site loads) can read whatever is filled there. With a menu, it gets the password when the user signs in. With this setting, it gets it when the page loads. That's true of every password manager that fills on load, and why the setting is off until the user turns it on.
+
+**HTML and CSS put into the page, without any script,** can't send the form to another site, or read the password by a `pattern`. They can still:
+
+- tell that a login was filled, how long its password is (a field that grows with its text, by `field-sizing`), whether its username is an email address and which characters it has (a font for each, by `unicode-range`), and whether the username or the password starts with right-to-left text (`dir="auto"`)
+- read the password itself where the page's own script copies what's in the field to its `value` attribute, as React does with its controlled fields: a selector like `[value^="a"]` matches it there. That's as true of a password the user types
+- hide a field with something that lets clicks through (`pointer-events: none`), or with the field's own label: neither counts as covering it

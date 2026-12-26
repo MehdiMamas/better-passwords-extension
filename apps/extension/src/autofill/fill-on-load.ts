@@ -54,6 +54,8 @@ export function signInToFill(
   if (!accounts.some((el) => fieldKind(el) === "login")) return undefined;
   const filled = [...accounts, password];
   if (!filled.every((el) => isVisible(el) && !mayBelongElsewhere(el))) return undefined;
+  // it tells the page's styles whether what's filled matches (`:valid`), with no script
+  if (filled.some((el) => el.hasAttribute("pattern"))) return undefined;
   // outside any form, the account's field may still be in one
   const forms = [...new Set(filled.map(formOf))].filter((el) => el !== null);
   const sendsTo = forms.flatMap((el) => destinations(el, doc, password.baseURI));
