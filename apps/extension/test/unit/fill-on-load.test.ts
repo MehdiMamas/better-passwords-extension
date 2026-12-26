@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOOK_FOR_MS, LOOK_MS, LoadFill, signInToFill } from "../../src/autofill/fill-on-load.ts";
-import { loneLogin, pageToFill } from "../../src/background/fill-on-load.ts";
+import {
+  LoadReads,
+  loneLogin,
+  pageToFill,
+  READ_ONCE_MS,
+  type StoredLoadReads,
+} from "../../src/background/fill-on-load.ts";
 import { setAllowedInsecureHosts } from "../../src/url-policy.ts";
 
 describe("loneLogin", () => {
@@ -74,6 +80,60 @@ describe("pageToFill", () => {
     expect(from("mailto:")).toBe(false);
     // two people's pages on shared hosting are two sites
     expect(page("https://alice.github.io/", { sendsTo: ["https://mallory.github.io"] })).toBeUndefined();
+  });
+});
+
+describe("LoadReads", () => {
+  /** Reads kept in a plain object, with a clock the test moves; `restart` is the background stopping in between. */
+  function reads() {
+    let stored: StoredLoadReads | undefined;
+    const clock = { now: 1_000_000 };
+    const store = {
+      load: async () => stored,
+      save: async (next: StoredLoadReads) => {
+        stored = structuredClone(next);
+      },
+    };
+    const restart = () => new LoadReads(store, () => clock.now);
+    return { reads: restart(), restart, clock, stored: () => stored };
+  }
+  const SHOP = "https://shop.test";
+
+  it("lets a password be read once for a site in a tab, however often it loads", async () => {
+    const { reads: first, restart, clock } = reads();
+    expect(await first.mayRead(1, SHOP)).toBe(true);
+    clock.now += READ_ONCE_MS / 2;
+    expect(await first.mayRead(1, SHOP)).toBe(false);
+    expect(await restart().mayRead(1, SHOP)).toBe(false);
+    // from the read itself, not from the last load: a page that reloads by itself is filled again too
+    clock.now += READ_ONCE_MS / 2;
+    expect(await restart().mayRead(1, SHOP)).toBe(true);
+  });
+
+  it("counts each tab and each site by itself", async () => {
+    const { reads: all } = reads();
+    expect(await all.mayRead(1, SHOP)).toBe(true);
+    expect(await all.mayRead(2, SHOP)).toBe(true);
+    expect(await all.mayRead(1, "https://other.test")).toBe(true);
+    for (const [tabId, origin] of [
+      [1, SHOP],
+      [2, SHOP],
+      [1, "https://other.test"],
+    ] as const)
+      expect(await all.mayRead(tabId, origin)).toBe(false);
+  });
+
+  it("lets one of two loads at the same moment", async () => {
+    const { reads: all } = reads();
+    expect(await Promise.all([all.mayRead(1, SHOP), all.mayRead(1, SHOP)])).toEqual([true, false]);
+  });
+
+  it("forgets a tab that closed", async () => {
+    const { reads: all, stored } = reads();
+    await all.mayRead(1, SHOP);
+    await all.mayRead(2, SHOP);
+    await all.tabClosed(1);
+    expect(Object.keys(stored() ?? {})).toEqual(["2"]);
   });
 });
 

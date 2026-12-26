@@ -83,12 +83,37 @@ test("fills a page as it loads once it's turned on, never with it off or the vau
     const { page: ours, send } = await extensionPage(context);
     await send({ type: "lock" });
     await ours.close();
-    await page.goto(`${siteUrl}/login.html`);
-    await page.waitForTimeout(NOT_FILLED_AFTER);
-    await expectEmpty(page);
-    expect(page.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
+    // in a tab of its own, as the first one had its fill for now
+    const tab = await context.newPage();
+    await tab.goto(`${siteUrl}/login.html`);
+    await tab.waitForTimeout(NOT_FILLED_AFTER);
+    await expectEmpty(tab);
+    expect(tab.frames().some((frame) => frame.url().includes("/menu.html"))).toBe(false);
     expect(passwordReads()).toBe(1);
   });
+});
+
+test("fills a site once in a tab for a while, though it loads again, and anew in another tab", async ({
+  context,
+  siteUrl,
+  passwordReads,
+}) => {
+  await turnOn(context);
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/login.html`);
+  await expectFilled(page);
+  for (const loadAgain of [() => page.reload(), () => page.goto(`${siteUrl}/login.html?expired`)]) {
+    await loadAgain();
+    await page.waitForTimeout(NOT_FILLED_AFTER);
+    await expectEmpty(page);
+  }
+  // each read may ask for Touch ID
+  expect(passwordReads()).toBe(1);
+
+  const another = await context.newPage();
+  await another.goto(`${siteUrl}/login.html`);
+  await expectFilled(another);
+  expect(passwordReads()).toBe(2);
 });
 
 test("fills a field the page focused itself, under its open menu, and closes the menu", async ({
@@ -262,28 +287,30 @@ test("fills a form a script draws after the load, once: not the next view of the
   passwordReads,
 }) => {
   await turnOn(context);
-  const page = await context.newPage();
-  await page.goto(`${siteUrl}/welcome.html`);
-  const show = (path: string) =>
-    page.evaluate(
+  const show = (tab: Page, path: string) =>
+    tab.evaluate(
       ([path, fields]) => {
         history.pushState({}, "", path);
         document.body.innerHTML = `<form>${fields}</form>`;
       },
       [path, FIELDS] as const,
     );
+  const page = await context.newPage();
+  await page.goto(`${siteUrl}/welcome.html`);
   await page.waitForTimeout(1_000);
-  await show("/login");
+  await show(page, "/login");
   await expectFilled(page);
-  await show("/login-again");
+  await show(page, "/login-again");
   await page.waitForTimeout(NOT_FILLED_AFTER);
   await expectEmpty(page);
   expect(passwordReads()).toBe(1);
 
-  // the user moves on to a sign-in in the same page, long after it loaded: the menu is for that
-  await page.goto(`${siteUrl}/welcome.html`);
-  await page.waitForTimeout(NOT_FILLED_AFTER);
-  await show("/login");
-  await page.waitForTimeout(NOT_FILLED_AFTER);
-  await expectEmpty(page);
+  // the user moves on to a sign-in in the same page, long after it loaded: the menu is for that. In a tab
+  // of its own, as the first one had its fill for now
+  const later = await context.newPage();
+  await later.goto(`${siteUrl}/welcome.html`);
+  await later.waitForTimeout(NOT_FILLED_AFTER);
+  await show(later, "/login");
+  await later.waitForTimeout(NOT_FILLED_AFTER);
+  await expectEmpty(later);
 });

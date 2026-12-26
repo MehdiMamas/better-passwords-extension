@@ -31,6 +31,8 @@ From when the page is first shown (a tab opened behind another waits), four time
 
 It asks once per page load, whatever comes of it. So a form a script draws just after the load is filled, but a sign-in the user goes to later in a single-page app isn't, nor is the one shown after signing out there.
 
+In one tab, a password is read for an origin at most once in five minutes, however often a page of it loads and even if Touch ID was declined (`LoadReads` in `src/background/fill-on-load.ts`). A page can load again and again by itself: each time could ask for Touch ID, and give whatever was put into the page another try at the password. So within that time a page loaded again isn't filled, also after a wrong password or signing out. The site opened in a new tab is.
+
 ## How it fills
 
 1. The content script finds the form and asks the background (`fill-on-load`), with every origin the form may be sent to.
@@ -44,7 +46,7 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 
 | Situation | What happens |
 |---|---|
-| macOS asks for Touch ID before Apple Passwords gives a password | It asks as the page loads. Declined, nothing is filled, and it isn't asked again on that page. Typing meanwhile stops the fill. |
+| macOS asks for Touch ID before Apple Passwords gives a password | It asks as the page loads. Declined, nothing is filled, and it doesn't ask again for that site in that tab for five minutes. Typing meanwhile stops the fill. |
 | A Bitwarden login that asks for the master password again | Not filled |
 | The page focused its field, so our menu is open | Filled, and the menu closes |
 | A cookie banner over the form | Not filled while it's there; filled if it goes within the 5 seconds |

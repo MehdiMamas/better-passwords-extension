@@ -1,4 +1,5 @@
-// Fill on load (docs/fill-on-load.md): the page that may be filled with nobody asking, and its one login.
+// Fill on load (docs/fill-on-load.md): the page that may be filled with nobody asking, its one login, and
+// how often.
 
 import type { PageLogin } from "../accounts/registry.ts";
 import { registrableSite } from "../same-site-frame.ts";
@@ -47,4 +48,58 @@ function isSavedForOrigin(site: string, page: URL): boolean {
   if (saved.protocol !== "https:" && saved.protocol !== "http:") return false;
   if (saved.hostname.replace(/\.$/, "") !== page.hostname.replace(/\.$/, "")) return false;
   return saved.port === page.port || (saved.port === "" && isThisComputer(page.hostname));
+}
+
+/** However often a site loads in a tab, a password is read for it once in this long. */
+export const READ_ONCE_MS = 5 * 60_000;
+
+/** When a password was read for a page as it loaded: by tab, then by the page's origin. */
+export type StoredLoadReads = Record<string, Record<string, number>>;
+
+export interface LoadReadStore {
+  load(): Promise<StoredLoadReads | undefined>;
+  save(reads: StoredLoadReads): Promise<void>;
+}
+
+/**
+ * Which tabs a password was read for as a page loaded. A page can load over and over by itself: each time
+ * could ask for Touch ID, and give what's put into the page another try at the password. Kept in the
+ * session's storage, as the background may stop in between.
+ */
+export class LoadReads {
+  // one change at a time: each reads what the one before saved
+  #queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly store: LoadReadStore,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  #change<T>(change: (reads: StoredLoadReads) => T): Promise<T> {
+    const next = this.#queue.then(async () => {
+      const reads = { ...(await this.store.load()) };
+      const result = change(reads);
+      await this.store.save(reads);
+      return result;
+    });
+    this.#queue = next.catch(() => {});
+    return next;
+  }
+
+  /** Whether a password may be read for the tab's page at `origin`. A yes counts as the read. */
+  mayRead(tabId: number, origin: string): Promise<boolean> {
+    return this.#change((reads) => {
+      const now = this.now();
+      const recent = Object.entries(reads[tabId] ?? {}).filter(([, at]) => at <= now && now - at < READ_ONCE_MS);
+      const may = !recent.some(([read]) => read === origin);
+      reads[tabId] = Object.fromEntries(may ? [...recent, [origin, now]] : recent);
+      return may;
+    });
+  }
+
+  tabClosed(tabId: number): Promise<void> {
+    return this.#change((reads) => {
+      delete reads[tabId];
+    });
+  }
 }

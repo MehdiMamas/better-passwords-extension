@@ -27,7 +27,7 @@ import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { CodeSetups, type CodeSetupsState } from "@/src/background/code-setups.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
-import { loneLogin, pageToFill } from "@/src/background/fill-on-load.ts";
+import { LoadReads, loneLogin, pageToFill, type StoredLoadReads } from "@/src/background/fill-on-load.ts";
 import { hostPattern, InsecureHosts } from "@/src/background/insecure-hosts.ts";
 import { LastUsed } from "@/src/background/last-used.ts";
 import { MenuNonces } from "@/src/background/menu-nonces.ts";
@@ -670,6 +670,14 @@ export default defineBackground(() => {
       return String(injection?.result ?? "no-fields");
     },
   });
+
+  // Which tabs a password was just read for as a page loaded (docs/fill-on-load.md)
+  const LOAD_READS = "loadReads";
+  const loadReads = new LoadReads({
+    load: async () => (await browser.storage.session.get(LOAD_READS))[LOAD_READS] as StoredLoadReads | undefined,
+    save: (reads) => browser.storage.session.set({ [LOAD_READS]: reads }),
+  });
+  browser.tabs.onRemoved.addListener((tabId) => void loadReads.tabClosed(tabId).catch(() => {}));
 
   // "Report this page" in the popup (docs/reports.md)
   // How each tab's last fill ended, for a report of its page (see last-fill.ts)
@@ -1696,7 +1704,9 @@ export default defineBackground(() => {
         // the tab moved on meanwhile: this login was picked for the page that asked
         if (origin !== url.origin) return "skipped";
         const reply = await relay(tabId, { type: "fill-on-load", origin, username, password }, 0);
-        return (reply as { result: string } | undefined)?.result ?? "skipped";
+        const result = (reply as { result: string } | undefined)?.result ?? "skipped";
+        // next, the password is read
+        return result === "needs-password" && !(await loadReads.mayRead(tabId, origin)) ? "skipped" : result;
       };
       return { result: await fillLogin(tabId, login.ref, fill, false) };
     } catch {
