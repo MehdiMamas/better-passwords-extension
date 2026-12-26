@@ -136,12 +136,14 @@ test("fills a field the page focused itself, under its open menu, and closes the
 test("fills fields that our own icons are on, in minimal mode", async ({ context, siteUrl }) => {
   await setSettings(context, { fillOnLoad: true, minimalMode: true });
   await unlock(context);
-  // a bare field in a box the site draws: the icon is over the field's end, corners and all
-  const box = "display: inline-block; padding: 12px; border: 1px solid gray; border-radius: 4px";
+  // a bare field in a box the site draws, with a button of its own at the end: our icon goes next to that, over
+  // where the field's text goes
+  const box = "position: relative; display: inline-block; padding: 12px; border: 1px solid gray; border-radius: 4px";
   const bare = "width: 200px; height: 24px; padding: 0; border: 0; background: none; font-size: 16px";
+  const button = `<button type="button" style="position: absolute; right: 12px; top: 12px; width: 48px; height: 24px">Clear</button>`;
   const fields = FIELDS.replace(/<input /g, `<input style="${bare}" `).replace(
     /<input [^>]*>/g,
-    (field) => `<span style="${box}">${field}</span>`,
+    (field) => `<span style="${box}">${field}${button}</span>`,
   );
   await context.route("**/boxed", (route) =>
     route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Sign in</title><form>${fields}</form>` }),
@@ -232,16 +234,21 @@ test.describe("on a site with a login", () => {
     passwordReads,
   }) => {
     const FORM = `<form id="in" method="post" action="/login">`;
-    const fields = FIELDS.replace(/id="(\w+)"/g, `id="$1" name="$1"`);
-    // over all of a field but its middle, and not in its label, which may be over it
-    const COVER = `<i style="position: absolute; inset: 0; background: white; clip-path: polygon(evenodd,
-      0 0, 0 100%, 100% 100%, 100% 0, 0 0, 45% 40%, 45% 60%, 55% 60%, 55% 40%, 45% 40%)"></i>`;
-    const covered = fields
-      .replace(/<\/?label>/g, "")
-      .replace(
-        /<input [^>]*>/g,
-        (field) => `<span style="position: relative; display: inline-block">${field}${COVER}</span>`,
-      );
+    // with something over each field, and not in its label, which may be over it
+    const under = (over: string) =>
+      FIELDS.replace(/id="(\w+)"/g, `id="$1" name="$1"`)
+        .replace(/<\/?label>/g, "")
+        .replace(
+          /<input [^>]*>/g,
+          (field) => `<span style="position: relative; display: inline-block">${field}${over}</span>`,
+        );
+    // the site's own button, over the whole end of the field
+    const fields = under(
+      `<button type="button" style="position: absolute; inset: 0 0 0 auto; width: 40px">Show</button>`,
+    );
+    // a cover over all of the field but its middle
+    const covered = under(`<i style="position: absolute; inset: 0; background: white; clip-path: polygon(evenodd,
+      0 0, 0 100%, 100% 100%, 100% 0, 0 0, 45% 40%, 45% 60%, 55% 60%, 55% 40%, 45% 40%)"></i>`);
     await serve(context, "https://www.shop.test", {
       "/login": { form: FORM, fields },
       "/button": { form: `<button form="in" formaction="https://evil.test">Accept cookies</button>${FORM}`, fields },

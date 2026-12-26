@@ -128,6 +128,9 @@ test.describe("isPlainlyVisible", () => {
   /** The field with `more` in its box, over it. */
   const boxed = (more: string, css = "") => `<div style="position: relative; width: 200px; height: 48px">
     <input id="field" type="password" style="box-sizing: border-box; width: 100%; height: 100%; ${css}">${more}</div>`;
+  /** The field with something over a part of it, from its top to its bottom unless `part` says otherwise. */
+  const partly = (part: string, css = "") =>
+    boxed(`<div style="position: absolute; top: 0; bottom: 0; background: white; ${part}"></div>`, css);
 
   for (const [name, html] of [
     ["a field in view", FIELD],
@@ -135,8 +138,12 @@ test.describe("isPlainlyVisible", () => {
       "a field under its floating label",
       `<label for="field" style="position: absolute; left: 60px; top: 10px; width: 150px; height: 30px">Password</label>${FIELD}`,
     ],
-    ["a field with round ends", boxed("", "border-radius: 99px")],
-    ["a field with a button in it", boxed(`<button style="position: absolute; right: 8px; top: 12px">Show</button>`)],
+    ["a field with round ends and no padding", boxed("", "border-radius: 99px; padding: 0")],
+    ["a field with the site's button over its end", partly("right: 0; width: 44px")],
+    ["a field with the site's icon over its padding", partly("left: 0; width: 44px", "padding-left: 48px")],
+    ["a field with a caption above its text", partly("left: 0; width: 90px; bottom: 26px", "padding-top: 24px")],
+    ["a right-to-left field with the site's button over its end", partly("left: 0; width: 44px", "direction: rtl")],
+    ["a field with its text on the right, a button on the left", partly("left: 0; width: 44px", "text-align: right")],
     ["a field under our own open menu", over(`class="ours"`)],
     ["a field in a component", `<div id="host"><template shadowrootmode="open"><input id="field"></template></div>`],
   ] as const) {
@@ -161,7 +168,18 @@ test.describe("isPlainlyVisible", () => {
       boxed(`<div style="position: absolute; inset: 0; background: white; clip-path: polygon(evenodd,
         0 0, 0 100%, 100% 100%, 100% 0, 0 0, 90px 20px, 90px 28px, 110px 28px, 110px 20px, 90px 20px)"></div>`),
     ],
+    ["one with something over the start of its text", partly("left: 0; width: 40px; top: 14px; bottom: 14px")],
+    ["one with something over the middle of its text", partly("left: 40%; width: 20%; top: 28px", "padding-top: 24px")],
+    ["one with something over the upper half of its text", partly("left: 0; right: 0; top: 14px; bottom: 26px")],
+    ["one with something over the lower half of its text", partly("left: 0; right: 0; top: 26px; bottom: 14px")],
+    ["one with something over its first two thirds", partly("left: 0; width: 67%")],
+    ["one with something over more than its last third", partly("right: 0; width: 40%")],
+    ["one with a bar across the middle of its text", partly("left: 0; right: 0; top: 20px; bottom: 20px")],
+    ["a right-to-left one with something over its start", partly("right: 0; width: 30%", "direction: rtl")],
+    ["one with its text on the right, under something", partly("right: 0; width: 30%", "text-align: right")],
+    ["one with no room for text inside its padding", boxed("", "padding: 0 90px")],
     ["one a pixel wide", FIELD.replace("width: 200px", "width: 1px; padding: 0; border: 0")],
+    ["one a few pixels high", FIELD.replace("height: 30px", "height: 4px; padding: 0; border: 0; font-size: 2px")],
     [
       "one in a transparent component",
       `<div id="host" style="opacity: 0"><template shadowrootmode="open"><input id="field"></template></div>`,

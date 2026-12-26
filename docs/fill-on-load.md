@@ -19,7 +19,7 @@ All of these, or nothing is filled:
 | Every form it would fill can only be sent to the page's own site, over https: by itself, and by any of its buttons, wherever on the page (`form="…"`). What counts is the address the browser makes of it, with the page's `<base>`, not how it's written. A field in a component that names a form isn't filled: it may be sent with that one | HTML put into a page could send the form elsewhere without running any script |
 | Nothing would put the password in an address: neither the form nor any of its buttons uses GET, which is also what no method means. Only for a password field with a name, or in a component: the browser sends no other | An address stays in the browser's history and the site's logs, and other sites can get it from the page (`Referer`) |
 | Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
-| The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked or tiny, with nothing over its middle or its corners but its own label | Hidden fields collect what nobody sees filled |
+| The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked or too small to type in, with nothing but its own label over its middle or where its text goes (its first letter, halfway and two thirds along) | Hidden fields collect what nobody sees filled |
 | None of those fields has a `pattern` | It would tell the page's styles, with no script, whether what's filled matches (`:valid`) |
 | The user hasn't typed or pasted on the page, pressed a key, or pressed on a field | They're signing in themselves |
 
@@ -49,8 +49,8 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | macOS asks for Touch ID before Apple Passwords gives a password | It asks as the page loads. Declined, nothing is filled, and it doesn't ask again for that site in that tab for five minutes. Typing meanwhile stops the fill. |
 | A Bitwarden login that asks for the master password again | Not filled |
 | The page focused its field, so our menu is open | Filled, and the menu closes |
-| A cookie banner over the form | Not filled while it's there; filled if it goes within the 5 seconds |
-| The site's own button or icon covers a whole end of the field, corners too ("Show password", a key) | Not filled |
+| A cookie banner over the form | Not filled while it covers more of a field than its end; filled if it goes within the 5 seconds |
+| The site's own button or icon is over an end of a field ("Show password", a key) | Filled, if it covers no more than the field's padding and the last third of its room for text. Not filled if it's over where the text starts, or reaches further in |
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
 | A private window | As in any other, if the user lets the extension run there, which browsers don't by default: the same setting, and the same unlocked accounts. Filling on load keeps nothing on disk. The tab and origin of the last read (above) are in memory, until the tab closes |

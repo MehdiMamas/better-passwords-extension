@@ -27,8 +27,12 @@ function styleHidesContent(style: CSSStyleDeclaration): boolean {
   );
 }
 
-/** A field smaller than this, in pixels, isn't one a person types in. */
-const FIELD_MIN = { width: 20, height: 10 };
+/**
+ * A field lower than this, in pixels, or with less width for its text, isn't one a person types in. That width
+ * is what its padding leaves, which may be nothing. The shortest thing to sign in with, a PIN of four digits,
+ * has a little over 30 in a field made for it.
+ */
+const FIELD_MIN = { width: 30, height: 10 };
 
 /** How far in from an element's corners it's checked, in pixels: past its border. */
 const INSET = 6;
@@ -45,10 +49,43 @@ function centreAndCorners(rect: DOMRect, inset: number): [number, number][] {
 }
 
 /**
+ * Where to look for something over a field: its middle, and where its text goes. That's at its first letter,
+ * halfway and two thirds along, each near the top and the bottom of the letters. Over the rest, the site may
+ * have an icon or a button of its own ("Show password"): in the padding, or at the end, which only a long text
+ * reaches. Nowhere, for a field too small to type in.
+ */
+function centreAndText(rect: DOMRect, style: CSSStyleDeclaration): [number, number][] {
+  const px = (property: string) => Number.parseFloat(style.getPropertyValue(property)) || 0;
+  const edge = (side: string) => px(`border-${side}-width`) + px(`padding-${side}`);
+  const left = rect.left + edge("left");
+  const right = rect.right - edge("right");
+  const width = right - left;
+  if (width < FIELD_MIN.width || rect.height < FIELD_MIN.height) return [];
+  // the side the text starts on
+  const rtl = style.direction === "rtl";
+  const align = style.textAlign;
+  const fromRight = align === "right" || (align === "end" ? !rtl : rtl && align !== "left");
+  // the letters are as high as the font, and halfway up what the padding leaves
+  const font = px("font-size");
+  const line = (rect.top + edge("top") + rect.bottom - edge("bottom")) / 2;
+  const text = [font / 4, width / 2, (width * 2) / 3].flatMap((along): [number, number][] => {
+    const x = fromRight ? right - along : left + along;
+    return [
+      [x, line - font * 0.4],
+      [x, line + font * 0.4],
+    ];
+  });
+  return [[rect.left + rect.width / 2, rect.top + rect.height / 2], ...text];
+}
+
+/**
  * Whether a field of the page is plainly there to see: in view, nothing around it hiding it, and nothing
- * over its middle or its corners but its own label. `ours`: our own elements, which may be over it (an
- * open menu, an icon). For a fill nobody asked for (docs/fill-on-load.md); one the user asks for takes
+ * over its middle or where its text goes but its own label. `ours`: our own elements, which may be over it
+ * (an open menu, an icon). For a fill nobody asked for (docs/fill-on-load.md); one the user asks for takes
  * less (see fillCredentials).
+ *
+ * It catches a field that's plainly covered, not one a page is set on hiding: a cover that lets clicks
+ * through isn't seen here, and one in the field's own label passes for a floating label.
  */
 export function isPlainlyVisible(field: HTMLInputElement, ours: readonly Element[] = []): boolean {
   const view = field.ownerDocument.defaultView;
@@ -59,11 +96,9 @@ export function isPlainlyVisible(field: HTMLInputElement, ours: readonly Element
   for (let el: Element | null = field; el; el = around(el)) {
     if (styleHidesContent(view.getComputedStyle(el))) return false;
   }
-  const rect = field.getBoundingClientRect();
-  if (rect.width < FIELD_MIN.width || rect.height < FIELD_MIN.height) return false;
-  // round ends cut the corners off: there, further in
-  const radius = Math.min(Number.parseFloat(view.getComputedStyle(field).borderTopLeftRadius) || 0, rect.height / 2);
-  return centreAndCorners(rect, Math.max(INSET, radius / 3)).every(([x, y]) => {
+  const points = centreAndText(field.getBoundingClientRect(), view.getComputedStyle(field));
+  if (points.length === 0) return false;
+  return points.every(([x, y]) => {
     // nothing, for a point out of view
     const topIn = (root: Document | ShadowRoot) => root.elementsFromPoint(x, y).find((el) => !ours.includes(el));
     let top = topIn(field.ownerDocument);
