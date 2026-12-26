@@ -17,6 +17,7 @@ All of these, or nothing is filled:
 | Exactly one login is saved for this very origin | See below |
 | Exactly one password field, surely a sign-in's, with the account's field before it | Not a sign-up, a change of password, or a password asked for on its own, which may confirm a payment or a deletion |
 | Every form it would fill can only be sent to the page's own site, over https: by itself, and by any of its buttons, wherever on the page (`form="…"`). What counts is the address the browser makes of it, with the page's `<base>`, not how it's written. A field in a component that names a form isn't filled: it may be sent with that one | HTML put into a page could send the form elsewhere without running any script |
+| Nothing would put the password in an address: neither the form nor any of its buttons uses GET, which is also what no method means. Only for a password field with a name, or in a component: the browser sends no other | An address stays in the browser's history and the site's logs, and other sites can get it from the page (`Referer`) |
 | Every field of the form is empty, and the browser hasn't filled it | What's there is the user's |
 | The password field, and every field before it that could take the username, is plainly visible (`isPlainlyVisible`): in view, not transparent, clipped, masked or tiny, with nothing over its middle or its corners but its own label | Hidden fields collect what nobody sees filled |
 | None of those fields has a `pattern` | It would tell the page's styles, with no script, whether what's filled matches (`:valid`) |
@@ -50,6 +51,7 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | The site's own button or icon covers a whole end of the field, corners too ("Show password", a key) | Not filled |
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
+| A script sends the form, so it says no method | Filled if the password field has no name. With one, not filled: sent before the script runs, or without it, the form would put the password in the address. Of 49 public sign-ins looked at, 15 said no method, and 9 of those had a name |
 
 ## What it can't prevent
 

@@ -58,8 +58,10 @@ export function signInToFill(
   if (filled.some((el) => el.hasAttribute("pattern"))) return undefined;
   // outside any form, the account's field may still be in one
   const forms = [...new Set(filled.map(formOf))].filter((el) => el !== null);
-  const sendsTo = forms.flatMap((el) => destinations(el, doc, password.baseURI));
-  return { password, fields, sendsTo: [...new Set(sendsTo)] };
+  const ways = forms.flatMap((el) => waysToSend(el, doc, password.baseURI));
+  // in an address, a password stays in the history and the site's logs, and may go to other sites
+  if (form && isSent(password) && ways.some(({ inAddress }) => inAddress)) return undefined;
+  return { password, fields, sendsTo: [...new Set(ways.flatMap(({ to }) => to ?? []))] };
 }
 
 /** Whether a field is in something that names a form (`form="…"`), as a component may: it may be sent with that one. */
@@ -68,24 +70,36 @@ function mayBelongElsewhere(field: HTMLInputElement): boolean {
   return around !== null && composedClosest(around, "[form]") !== null;
 }
 
+/** Whether the browser sends a field with its form: not one without a name, but a component may send its own. */
+function isSent(field: HTMLInputElement): boolean {
+  return field.name !== "" || field.getRootNode() instanceof ShadowRoot;
+}
+
 /**
- * Where a form may be sent: by itself, or by one of its buttons, which may be anywhere on the page
- * (`form="…"`). An address that isn't one is given as it is.
+ * The ways a form may be sent: by itself, and by its buttons, which may be anywhere on the page
+ * (`form="…"`). `to`: the origin, or the address as it is if it isn't one; none for the page itself.
+ * `inAddress`: what's in the form goes in the address (GET).
  */
-function destinations(form: HTMLFormElement, doc: Document, base: string): string[] {
-  const buttons = deepQueryAll(doc, "[formaction]").filter((button) => formSentBy(button) === form);
+function waysToSend(form: HTMLFormElement, doc: Document, base: string): { to?: string; inAddress: boolean }[] {
+  const buttons = deepQueryAll(doc, "[formaction], [formmethod]").filter((button) => formSentBy(button) === form);
   // the attributes: a field named "action" hides the form's own property
-  const actions = [form.getAttribute("action"), ...buttons.map((button) => button.getAttribute("formaction"))];
-  return actions.flatMap((action) => {
+  const own = { action: form.getAttribute("action"), method: form.getAttribute("method") };
+  const theirs = buttons.map((button) => ({
+    action: button.getAttribute("formaction") ?? own.action,
+    method: button.getAttribute("formmethod") ?? own.method,
+  }));
+  return [own, ...theirs].flatMap(({ action, method }) => {
+    // GET is what the browser makes of any other word, and of none
+    const inAddress = !/^(post|dialog)$/i.test(method ?? "");
     // no action sends it to the page itself
-    if (!action) return [];
+    if (!action) return [{ inAddress }];
     // where the browser takes it from `base`, never how it's written: a no-break space is an address, and
     // so are plain spaces, to Firefox
-    if (!URL.canParse(action, base)) return [action];
+    if (!URL.canParse(action, base)) return [{ to: action, inAddress }];
     const { origin, protocol } = new URL(action, base);
     // sends it nowhere
     if (protocol === "javascript:") return [];
-    return [origin === "null" ? protocol : origin];
+    return [{ to: origin === "null" ? protocol : origin, inAddress }];
   });
 }
 

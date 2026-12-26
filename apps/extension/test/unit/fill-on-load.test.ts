@@ -154,6 +154,43 @@ describe("signInToFill", () => {
     expect(signInToFill(document, () => true)?.password.id).toBe(id);
   });
 
+  describe("leaves out a form that would put the password in an address", () => {
+    const NAMED = PASS.replace("<input ", `<input name="pass" `);
+
+    it.each([
+      ["without a method", `<form>${USER}${NAMED}</form>`],
+      ["with GET", `<form method="get">${USER}${NAMED}</form>`],
+      ["with a method the browser takes for GET", `<form method=" post">${USER}${NAMED}</form>`],
+      ["by a button", `<form method="post">${USER}${NAMED}<button formmethod="get">Go</button></form>`],
+      [
+        "by one elsewhere",
+        `<input type="image" form="in" formmethod><form id="in" method="post">${USER}${NAMED}</form>`,
+      ],
+    ])("%s", (_, html) => {
+      expect(found(html)).toBeUndefined();
+    });
+
+    it("but not one that never does", () => {
+      expect(found(`<form method="POST">${USER}${NAMED}</form><form><button formmethod="get">Go</button></form>`)).toBe(
+        "p",
+      );
+      expect(found(`<form method="dialog">${USER}${NAMED}</form>`)).toBe("p");
+      // sent by a script alone: the browser sends nowhere, or nothing that has no name
+      expect(found(`<form action="javascript:void(0)">${USER}${NAMED}</form>`)).toBe("p");
+      expect(found(`<form>${USER}${PASS}</form>`)).toBe("p");
+      expect(found(`<div>${USER}${NAMED}</div>`)).toBe("p");
+    });
+
+    it.each([
+      ["<form>", undefined],
+      [`<form method="post">`, "p"],
+    ])("as a component may, by a name of its own: in a %s", (form, id) => {
+      draw(`${form}${USER}<div id="host">${PASS}</div></form>`);
+      document.getElementById("host")?.attachShadow({ mode: "open" }).append(input("p"));
+      expect(signInToFill(document, () => true)?.password.id).toBe(id);
+    });
+  });
+
   describe("says where the form may be sent", () => {
     const sendsTo = (html: string) => {
       draw(html);
