@@ -30,7 +30,7 @@ import { MenuNonces } from "@/src/background/menu-nonces.ts";
 import { CANT_UNLOCK, MenuOffers, unlockable } from "@/src/background/menu-offers.ts";
 import { TabMemory } from "@/src/background/tab-memory.ts";
 import { addInsecurePageHint } from "@/src/background/toolbar-hint.ts";
-import { CLEAR_CLIPBOARD_ALARM, CLEAR_CLIPBOARD_MS, clearClipboard } from "@/src/clipboard.ts";
+import { CLEAR_CLIPBOARD_ALARM, clearClipboard, clearClipboardAt } from "@/src/clipboard.ts";
 import { Companion } from "@/src/companion.ts";
 import { fillCredentials } from "@/src/fill.ts";
 import { t } from "@/src/i18n.ts";
@@ -177,8 +177,10 @@ export default defineBackground(() => {
   });
 
   /** A username or password was just copied: clear it in a while (a newer copy starts over). */
-  function clearClipboardLater() {
-    void browser.alarms.create(CLEAR_CLIPBOARD_ALARM, { when: Date.now() + CLEAR_CLIPBOARD_MS });
+  async function clearClipboardLater() {
+    const when = clearClipboardAt((await getSettings()).clearClipboardAfter, Date.now());
+    if (when === undefined) await browser.alarms.clear(CLEAR_CLIPBOARD_ALARM);
+    else await browser.alarms.create(CLEAR_CLIPBOARD_ALARM, { when });
   }
 
   // An account unlocked or locked. Locking forgets every generated and sent password, like the
@@ -788,6 +790,12 @@ export default defineBackground(() => {
     const { settings: stored } = await browser.storage.local.get("settings");
     await browser.storage.local.set({ settings: { ...(stored as object | undefined), ...settings } });
     if (settings.hideMyEmail !== before.hideMyEmail) await syncHideMyEmail(settings.hideMyEmail);
+    // a copy still waiting to be cleared goes by the new time, from now
+    if (
+      settings.clearClipboardAfter !== before.clearClipboardAfter &&
+      (await browser.alarms.get(CLEAR_CLIPBOARD_ALARM))
+    )
+      await clearClipboardLater();
     return settings;
   }
 
@@ -1085,7 +1093,7 @@ export default defineBackground(() => {
         return { password: (await accounts.foundCredential(request.ref, tab)).password };
       }
       case "copied":
-        clearClipboardLater();
+        await clearClipboardLater();
         return null;
       case "list-one-time-codes":
         return offers.oneTimeCodes(tabOf(caller, request.tabId));

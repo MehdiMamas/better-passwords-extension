@@ -31,7 +31,7 @@ A result under Other Sites asks first, in the row, every time:
 
 A login saved without a site says "This password isn't saved for klarna.com." There's no "don't ask again": the question is the check against phishing that matching by site normally does.
 
-Each result also has **Copy Username** and **Copy Password**. A copy is cleared from the clipboard 90 seconds later (see [Copying](#copying)).
+Each result also has **Copy Username** and **Copy Password**. A copy is cleared from the clipboard 90 seconds later (the default; the popup's "Clear copied passwords" setting makes it 30 seconds, 5 minutes or never) (see [Copying](#copying)).
 
 ## Filling
 
@@ -56,12 +56,12 @@ Sending the form doesn't offer to save the login for the page's site: it's saved
 
 ## Copying
 
-The popup writes the copy itself, since the click allows it. The background then clears the clipboard after 90 seconds by writing an empty one:
+The popup writes the copy itself, since the click allows it. The background then clears the clipboard after the time the user chose (`clearClipboardAfter`: never, 30 s, 90 s by default, 5 min) by writing an empty one. Copied verification codes are cleared the same way. With "never", nothing is scheduled and Firefox doesn't ask for `clipboardWrite`; changing the time while a clear is waiting moves it:
 
 - **Chromium:** through an offscreen document, with the `offscreen` and `clipboardWrite` permissions. `clipboardWrite` shows a warning ("Modify data you copy and paste"), so the update that added it (2.4.0) disabled the extension until the user accepted it.
 - **Firefox:** from the background page, with `clipboardWrite`. It's an optional permission, asked for by the first copy's click (Firefox asks only while handling one), so an update never stops on a new permission prompt. Without it, copying works and nothing is cleared.
 
-The clipboard isn't read first, which would need the "read data you copy and paste" permission. So a clear also wipes anything copied after ours within those 90 seconds. A newer copy of ours starts its own 90 seconds.
+The clipboard isn't read first, which would need the "read data you copy and paste" permission. So a clear also wipes anything copied after ours within that time. A newer copy of ours starts its own.
 
 Apple asks for Touch ID before a password is read, and the Touch ID dialog closes the popup. Copy Password then works like copying a verification code: it waits for the popup to get focus back, or asks for a click.
 

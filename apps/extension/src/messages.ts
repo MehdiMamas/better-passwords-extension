@@ -344,6 +344,8 @@ export interface Settings {
   cards: boolean;
   /** Suggestions when signing up: strong passwords, and the user's emails in email fields. */
   generatePasswords: boolean;
+  /** Seconds a copied username, password or code stays on the clipboard; 0: never cleared. */
+  clearClipboardAfter: number;
   /** Offer Hide My Email addresses on email fields (opt-in: uses icloud.com's web service). */
   hideMyEmail: boolean;
   /** Advertise Hide My Email in email fields until the user turns it on or dismisses it. */
@@ -387,6 +389,7 @@ export const DEFAULT_SETTINGS: Settings = {
   oneTimeCodes: true,
   cards: true,
   generatePasswords: true,
+  clearClipboardAfter: 90,
   hideMyEmail: false,
   hideMyEmailHint: true,
   companionEmailsHint: true,

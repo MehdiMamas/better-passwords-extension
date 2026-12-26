@@ -7,8 +7,13 @@
 // no document to write from, so an offscreen document does it. Firefox's background page writes
 // itself, the permission asked for on the first copy there (see askToClearClipboard).
 
-/** How long a copy stays on the clipboard. */
-export const CLEAR_CLIPBOARD_MS = 90_000;
+/** What the user can choose for how long a copy stays on the clipboard, in seconds (0: never cleared). */
+export const CLEAR_CLIPBOARD_CHOICES = [0, 30, 90, 300] as const;
+
+/** When a copy made now is cleared, from the setting; undefined: never (or a value that makes no sense). */
+export function clearClipboardAt(seconds: unknown, now: number): number | undefined {
+  return typeof seconds === "number" && seconds > 0 ? now + seconds * 1000 : undefined;
+}
 
 /** The alarm that clears it: the worker may sleep before a timer would fire. */
 export const CLEAR_CLIPBOARD_ALARM = "clear-clipboard";
@@ -42,9 +47,10 @@ export function writeEmptyClipboard(doc: Document): boolean {
  * For the popup: whether the background will be able to clear a copy, asking the user once if
  * needed. Call it first thing in the click that copies, before anything is awaited: Firefox asks
  * for a permission only while handling the click (granted already, it doesn't ask). Chromium
- * needs no asking.
+ * needs no asking. With clearing off (`seconds` 0), nothing is asked and nothing will be cleared.
  */
-export function askToClearClipboard(): Promise<boolean> {
+export function askToClearClipboard(seconds: number): Promise<boolean> {
+  if (!(seconds > 0)) return Promise.resolve(false);
   if (!import.meta.env.FIREFOX) return Promise.resolve(true);
   return browser.permissions.request(firefoxPermission()).catch(() => false);
 }

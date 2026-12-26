@@ -612,6 +612,45 @@
       }
     }
   },
+  "popup_clipboard": {
+    "message": "Clear copied passwords",
+    "description": "A setting: how long a copied username, password or code stays on the clipboard."
+  },
+  "popup_clipboard_never": {
+    "message": "Never clear"
+  },
+  "popup_clipboard_seconds_one": {
+    "message": "After $COUNT$ second",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_clipboard_seconds_other": {
+    "message": "After $COUNT$ seconds",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_clipboard_minutes_one": {
+    "message": "After $COUNT$ minute",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_clipboard_minutes_other": {
+    "message": "After $COUNT$ minutes",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "popup_lock_after_hour": {
     "message": "After an hour unused"
   },

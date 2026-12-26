@@ -10,7 +10,7 @@ import {
 } from "@/src/accounts/save-to.ts";
 import type { AccountView } from "@/src/accounts/types.ts";
 import { HME_CONSENT_PORT, requestHideMyEmailConsent } from "@/src/aliases/icloud/consent.ts";
-import { askToClearClipboard } from "@/src/clipboard.ts";
+import { askToClearClipboard, CLEAR_CLIPBOARD_CHOICES } from "@/src/clipboard.ts";
 import { DISPLAY_NAME, FILL_MATCHES } from "@/src/config.ts";
 import { localizePage, t, tn } from "@/src/i18n.ts";
 import {
@@ -1167,6 +1167,9 @@ function foundRow({
   return { li, choose };
 }
 
+/** Seconds a copy stays on the clipboard (the setting; read when the settings are shown). */
+let clearClipboardAfter = 90;
+
 /** How long a copy button shows it copied. */
 const COPIED_MS = 1_500;
 
@@ -1188,7 +1191,7 @@ function copyButton(
   };
   button.addEventListener("click", async () => {
     // first, while handling the click: Firefox asks for the permission to clear it only then
-    const clears = askToClearClipboard();
+    const clears = askToClearClipboard(clearClipboardAfter);
     button.disabled = true;
     say("");
     try {
@@ -1305,10 +1308,11 @@ async function oneTimeCodes(tabId: number) {
         }, COPY_WAIT_MS),
       };
     };
-    const write = async (digits: string) => {
+    const write = async (digits: string, clears: Promise<boolean>) => {
       await navigator.clipboard.writeText(digits);
       copy.textContent = t("copied");
       say("");
+      if (await clears) await send({ type: "copied" }).catch(() => {});
     };
     // copying again changes nothing on screen otherwise (Touch ID marks the first copy)
     const pulse = () => {
@@ -1317,8 +1321,10 @@ async function oneTimeCodes(tabId: number) {
       copy.classList.add("copied");
     };
     copy.addEventListener("click", async () => {
+      // first, while handling the click: Firefox asks for the permission to clear it only then
+      const clears = askToClearClipboard(clearClipboardAfter);
       if (held) {
-        return write(held.digits)
+        return write(held.digits, clears)
           .then(pulse)
           .catch((e) => say(messageOf(e), true));
       }
@@ -1329,10 +1335,10 @@ async function oneTimeCodes(tabId: number) {
         hold(digits);
         // the code can come back just before the browser hands focus back from Touch ID, and the
         // clipboard is off limits until it does
-        await write(digits)
+        await write(digits, clears)
           .catch(async () => {
             if (document.hasFocus() || !(await focusReturns(FOCUS_WAIT_MS))) throw new Error("not focused");
-            await write(digits);
+            await write(digits, clears);
           })
           .catch(() => {
             copy.textContent = t("click_to_copy");
@@ -1409,7 +1415,7 @@ async function fill(tabId: number, ref: string) {
 }
 
 /** The options that are on/off switches. */
-type Toggle = Exclude<keyof Settings, (typeof SAVE_TO_SETTING)[SaveKind]>;
+type Toggle = Exclude<keyof Settings, (typeof SAVE_TO_SETTING)[SaveKind] | "clearClipboardAfter">;
 type AccountToggle = "lockOnScreenLock" | "touchId" | "passkeys";
 
 type Option<K extends string> = (key: K, label: string, detail?: string, disabled?: boolean) => HTMLElement;
@@ -1441,6 +1447,7 @@ function toggleFor<K extends string>(
 /** `tabId`: the tab the popup is for, so an account's app opens at its site. */
 async function footer(status: Status, tabId?: number) {
   const settings: Settings = await send({ type: "get-settings" });
+  clearClipboardAfter = settings.clearClipboardAfter;
   const option = toggleFor<Toggle>(settings, async (key, on) => {
     if (key === "hideMyEmail" && on && !(await requestHideMyEmailConsent())) return false;
     await send({ type: "set-settings", settings: { [key]: on } });
@@ -1515,6 +1522,7 @@ async function footer(status: Status, tabId?: number) {
       ? [option("cards", t("popup_cards"), t("popup_cards_detail"))]
       : []),
     option("generatePasswords", t("popup_generate"), t("popup_generate_detail")),
+    clipboardPicker(settings.clearClipboardAfter),
     option("hideMyEmail", t("hide_my_email"), t("popup_hide_my_email_detail")),
     iCloud,
     // the companion app is Mac only; elsewhere there's nothing to offer
@@ -1684,6 +1692,32 @@ function accountsSection(
     h("div", { class: "actions" }, h("h2", { textContent: t("popup_accounts") }), manage),
     ...rows,
     ...saveTo,
+  );
+}
+
+/** How long a copied username, password or code stays on the clipboard. */
+function clipboardPicker(current: number) {
+  const label = (seconds: number) =>
+    seconds === 0
+      ? t("popup_clipboard_never")
+      : seconds < 60
+        ? tn("popup_clipboard_seconds", seconds)
+        : tn("popup_clipboard_minutes", seconds / 60);
+  const select = h(
+    "select",
+    { ariaLabel: t("popup_clipboard") },
+    ...CLEAR_CLIPBOARD_CHOICES.map((seconds) => h("option", { value: String(seconds), textContent: label(seconds) })),
+  );
+  select.value = String(current);
+  select.addEventListener("change", () => {
+    clearClipboardAfter = Number(select.value);
+    void send({ type: "set-settings", settings: { clearClipboardAfter } }).catch((e) => refresh(messageOf(e)));
+  });
+  return h(
+    "label",
+    { class: "toggle select" },
+    h("span", { class: "text", textContent: t("popup_clipboard") }),
+    select,
   );
 }
 
