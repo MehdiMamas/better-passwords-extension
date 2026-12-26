@@ -138,7 +138,9 @@ describe("LoadReads", () => {
 });
 
 const USER = `<input id="u" type="email" autocomplete="username">`;
-const PASS = `<input id="p" type="password" autocomplete="current-password">`;
+const PASSWORD = `<input id="p" type="password" autocomplete="current-password">`;
+/** With the button that says what the form is for. */
+const PASS = `${PASSWORD}<button>Sign in</button>`;
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 
 /** happy-dom lays nothing out: every field gets a size, but those marked `gone`. */
@@ -174,12 +176,56 @@ describe("signInToFill", () => {
     ["a page that may be a sign-up", `<form>${USER}<input type="password"></form>`],
     ["a change of password", `<form>${USER}${PASS}<input type="password" autocomplete="new-password"></form>`],
     ["two sign-ins", `<form>${USER}${PASS}</form><form>${USER}${PASS}</form>`],
-    ["a password asked for on its own", `<form>${PASS}<button>Delete account</button></form>`],
+    ["a password asked for on its own", `<form>${PASSWORD}<button>Delete account</button></form>`],
     ["a username step", `<form>${USER}</form>`],
     ["an account field after the password", `<form>${PASS}${USER}</form>`],
     ["an account field that isn't drawn", `<form><input data-gone autocomplete="username">${PASS}</form>`],
   ])("leaves out %s", (_, html) => {
     expect(found(html)).toBeUndefined();
+  });
+
+  // an admin's own login would become another person's, or go to another service, without them seeing it
+  it.each([
+    [
+      "a user to add, next to a list to reset passwords in",
+      `<a href="/users/1/reset-password">Reset password</a><form action="/users">${USER}<input type="password"><button>Add user</button></form>`,
+    ],
+    [
+      "a mail server's settings",
+      `<form>${USER}<input type="password"><button>Save</button><button type="reset">Reset</button></form>`,
+    ],
+    [
+      "an account to delete",
+      `<form>${USER}${PASSWORD}<button>Delete my account</button><a href="/forgot">Forgot?</a></form>`,
+    ],
+    ["an email to change, outside any form", `<div>${USER}${PASSWORD}<button>Save</button></div>`],
+    [
+      "a user to add, outside any form, after a sign-in that isn't drawn",
+      `<div><input data-gone type="password"><button>Sign in</button></div>${USER}${PASSWORD}<button>Add</button>`,
+    ],
+    ["a form that doesn't say what it's for", `<form>${USER}${PASSWORD}<button>Continue</button></form>`],
+  ])("leaves out %s: it doesn't say it signs in", (_, html) => {
+    expect(found(html)).toBeUndefined();
+  });
+
+  it.each([
+    ["its button", `<form>${USER}${PASS}</form>`, "/"],
+    ["its name", `<form id="login-form">${USER}${PASSWORD}<button>Submit</button></form>`, "/"],
+    ["the button after its password, outside any form", `${USER}${PASSWORD}<button>Show</button>`, undefined],
+    [
+      "the button after its password, outside any form",
+      `<button>Join</button>${USER}${PASS}<button>Join</button>`,
+      "/",
+    ],
+    ["the page's address", `<form>${USER}${PASSWORD}<button>Continue</button></form>`, "/u/login"],
+    ["the page's address", `<form>${USER}${PASSWORD}<button>Continue</button></form>`, "/users/sign_in/"],
+    ["the page's address", `<div>${USER}${PASSWORD}<button>Continue</button></div>`, "/account/logon.html"],
+    ["the page's address, whole words only", `<form>${USER}${PASSWORD}<button>Add</button></form>`, "/admin/logins"],
+  ])("takes a sign-in's word for it: %s", (_, html, path) => {
+    history.replaceState({}, "", path ?? "/");
+    const signIn = path !== undefined && path !== "/admin/logins";
+    expect(found(html)).toBe(signIn ? "p" : undefined);
+    history.replaceState({}, "", "/");
   });
 
   it("leaves out a form with a field one can't see, whichever it is", () => {
@@ -197,7 +243,7 @@ describe("signInToFill", () => {
   });
 
   it("counts a field sent with the form wherever it is on the page", () => {
-    const apart = `<input id="trap" form="in" autocomplete="username"><form id="in">${USER}</form>${PASS.replace("<input ", `<input form="in" `)}`;
+    const apart = `<input id="trap" form="in" autocomplete="username"><form id="in" action="/login">${USER}</form>${PASS.replace("<input ", `<input form="in" `)}`;
     expect(found(apart)).toBe("p");
     expect(found(apart, (el) => el.id !== "trap")).toBeUndefined();
     // another form's field isn't this one's

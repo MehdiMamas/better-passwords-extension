@@ -39,6 +39,9 @@ const ACCOUNT_NAME = /^(user([_-]?(name|id))?|login([_-]?(name|id))?|identifier|
 export const PASSWORD_RESET_URL =
   /forg[eo]t|reset|recover|lost.?pass|(find|get).?(pwd|pass)|(pwd|pass(word)?).?(find|back)/i;
 
+/** Where a sign-in page is, whatever its language: "/u/login", "/sign_in", "/account/logon.html". */
+const SIGN_IN_URL = /\/(log|sign)[_-]?(in|on)(\.\w+)?\/?$/i;
+
 /** A password typed a second time, by its name or id, which are English on most pages: "passwordConfirm". */
 const REPEATED_PASSWORD = /confirm|repeat|re-?(type|enter)|again|verif/i;
 /** The password the account has now: "current_password_confirm" is no new one. */
@@ -212,16 +215,20 @@ export function formlessSignIn(el: HTMLInputElement): Element | undefined {
   return undefined;
 }
 
-/**
- * Says it signs in: by a link to reset a forgotten password, or by the first button with words
- * after its password (one before it may be "Sign in with Google", which sign-ups have too).
- */
+/** Says it signs in: by a link to reset a forgotten password, or by the button after its password. */
 function groupSignsIn(group: Element): boolean {
-  if (linksToPasswordReset(group)) return true;
-  const controls = deepQueryAll<HTMLElement>(group, "input, button, [role=button]");
-  const password = controls.findIndex((el) => el instanceof HTMLInputElement && el.type === "password");
+  const [password] = passwordFields(group);
+  return linksToPasswordReset(group) || (password !== undefined && buttonAfterSignsIn(password, group));
+}
+
+/**
+ * Whether the first button with words after `password` signs in. One before it may be "Sign in with Google",
+ * which sign-ups have too.
+ */
+function buttonAfterSignsIn(password: HTMLInputElement, scope: ParentNode): boolean {
+  const controls = deepQueryAll<HTMLElement>(scope, "input, button, [role=button]");
   const labels = controls
-    .slice(password + 1)
+    .slice(controls.indexOf(password) + 1)
     .filter((el) => !(el instanceof HTMLInputElement) || el.type === "submit")
     .map(buttonLabel);
   return SIGN_IN.test(labels.find((label) => label.trim() !== "") ?? "");
@@ -375,6 +382,17 @@ function linksToPasswordReset(scope: ParentNode): boolean {
 export function isUnsurePasswordField(el: HTMLInputElement): boolean {
   if (!isPasswordField(el) || tokens(el).includes("current-password")) return false;
   return !looksLikeLogin(formOf(el)) && !formlessSignIn(el) && !offersPasswordReset(el.ownerDocument);
+}
+
+/**
+ * A sign-in that says itself that it's one: by its form's name or buttons (outside any form, by the first button
+ * with words after its password), or by the page's address. Nothing else on the page counts: beside a form that
+ * adds a user, there may be a list of users with a "Reset password" link each.
+ */
+export function saysItIsSignIn(password: HTMLInputElement): boolean {
+  const form = formOf(password);
+  const doc = password.ownerDocument;
+  return (form ? looksLikeLogin(form) : buttonAfterSignsIn(password, doc)) || SIGN_IN_URL.test(doc.location.pathname);
 }
 
 /** A password field a new password may go into: a sign-up's, or one that might be. */

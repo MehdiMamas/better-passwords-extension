@@ -4,7 +4,7 @@
 
 import { fillCredentials } from "../fill.ts";
 import { browserFilled } from "./browser-fill.ts";
-import { fieldKind, isUnsurePasswordField } from "./fields.ts";
+import { fieldKind, saysItIsSignIn } from "./fields.ts";
 import { composedClosest, composedParent, deepQueryAll, deepTarget, formOf } from "./shadow.ts";
 import { isGone } from "./submission.ts";
 import { isPlainlyVisible } from "./visibility.ts";
@@ -29,9 +29,10 @@ export interface LoadedSignIn {
 
 /**
  * The page's sign-in form, if it has exactly one and it's surely one: a password field with the account's
- * field before it, all empty and plainly there to see. Not a sign-up, a change of password, or a password
- * asked for on its own (confirming a payment or a deletion, or a sign-in's second step, which may be for
- * another account than the one saved).
+ * field before it, all empty and plainly there to see. Not a sign-up, a change of password, another form that
+ * takes a name and a password (a user to add, a mail server's settings), or a password asked for on its own
+ * (confirming a payment or a deletion, or a sign-in's second step, which may be for another account than the
+ * one saved).
  */
 export function signInToFill(
   doc: Document,
@@ -43,7 +44,7 @@ export function signInToFill(
   const passwords = inputs.filter((el) => el.type === "password" && !isGone(el));
   const [password] = passwords;
   if (passwords.length !== 1 || !password) return undefined;
-  if (fieldKind(password) !== "login" || isUnsurePasswordField(password) || browserFilled(password)) return undefined;
+  if (fieldKind(password) !== "login" || !saysItIsSignIn(password) || browserFilled(password)) return undefined;
   const form = formOf(password);
   // all that are sent with the form, wherever they are on the page (`form="…"`). Outside any form: all of the
   // page's, as the fill looks for the username among all of them
