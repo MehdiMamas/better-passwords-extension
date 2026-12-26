@@ -38,7 +38,7 @@ In one tab, a password is read for an origin at most once in five minutes, howev
 
 1. The content script finds the form and asks the background (`fill-on-load`), with every origin the form may be sent to.
 2. The background checks the page from what the browser says about it, not the content script, and looks for the one login (`src/background/fill-on-load.ts`).
-3. It fills through `fillLogin`, like the menu. The password is read only once the content script has said again that the form wants it. If the tab has moved to another origin, nothing is sent.
+3. It fills through `fillLogin`, like the menu. The password is read only once the content script has said again that the form wants it. It's sent to the very page that asked (`documentId`), so to none if the tab has moved on meanwhile. Firefox before 153 and Safari before 18.4 don't tell a tab's pages apart: there it's sent if the tab is still on that origin.
 4. The content script fills only a form it asked about itself, and only if everything above still holds and the form hasn't changed. That check and the fill are one step, so no key press comes between them.
 
 A page load isn't the user choosing a login, so it doesn't count as the last used one ([last-used.md](last-used.md)).

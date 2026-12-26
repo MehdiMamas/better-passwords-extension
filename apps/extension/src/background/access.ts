@@ -15,7 +15,8 @@ import { sameFillableOrigin } from "../url-policy.ts";
 export type Caller =
   // `menu`: the inline menu, a frame on a web page, where a master password is never typed
   | { kind: "page"; tabId?: number; frameId?: number; menu?: true }
-  | { kind: "content-script"; tabId: number; frameId: number; url: string }
+  // `documentId`: this very page, not the next one its frame shows (Chrome 106, Firefox 153, Safari 18.4)
+  | { kind: "content-script"; tabId: number; frameId: number; url: string; documentId?: string }
   // Apple's sign-in form on icloud.com (see icloud-sign-in.content.ts): another site's frame, which
   // may ask its one question and nothing else
   | { kind: "icloud-sign-in"; tabId: number };
@@ -190,6 +191,7 @@ export interface Sender {
   url?: string | undefined;
   tab?: { id?: number | undefined; url?: string | undefined } | undefined;
   frameId?: number | undefined;
+  documentId?: string | undefined;
 }
 
 export interface Extension {
@@ -226,7 +228,7 @@ export function callerOf(
       },
     };
   }
-  const { frameId, url } = sender;
+  const { frameId, url, documentId } = sender;
   if (tabId === undefined || frameId === undefined || !url) return undefined;
   const access = ACCESS[request.type as Request["type"]];
   if (access === "icloud-sign-in") {
@@ -237,5 +239,6 @@ export function callerOf(
   // the page, one of its own iframes (which also checks every frame around it), or a sign-in
   // frame of the page's site right inside it
   const fillable = frameId === 0 || sameFillableOrigin(url, sender.tab?.url) || isSameSiteFrame(url, sender.tab?.url);
-  return fillable ? { caller: { kind: "content-script", tabId, frameId, url } } : undefined;
+  if (!fillable) return undefined;
+  return { caller: { kind: "content-script", tabId, frameId, url, ...(documentId ? { documentId } : {}) } };
 }

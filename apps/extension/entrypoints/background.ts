@@ -1691,7 +1691,7 @@ export default defineBackground(() => {
     caller: Caller & { kind: "content-script" },
     sendsTo: string[],
   ): Promise<{ result: string }> {
-    const { tabId } = caller;
+    const { tabId, documentId } = caller;
     const skipped = { result: "skipped" };
     try {
       if (!accounts.anyUnlocked || !(await getSettings()).fillOnLoad) return skipped;
@@ -1701,9 +1701,12 @@ export default defineBackground(() => {
       const login = loneLogin(await accounts.loginSites(url, { tabId }), url);
       if (!login) return skipped;
       const fill = async (origin: string, username: string, password: string | null) => {
-        // the tab moved on meanwhile: this login was picked for the page that asked
+        // the tab moved on meanwhile (Touch ID may take a while): this login was picked for the page that asked,
+        // so it goes to that page alone, or where the browser doesn't tell pages apart, to its site at least
         if (origin !== url.origin) return "skipped";
-        const reply = await relay(tabId, { type: "fill-on-load", origin, username, password }, 0);
+        if (!documentId && !pageToFill(caller, (await browser.tabs.get(tabId)).url, sendsTo)) return "skipped";
+        const message: ContentMessage = { type: "fill-on-load", origin, username, password };
+        const reply = await browser.tabs.sendMessage(tabId, message, documentId ? { documentId } : { frameId: 0 });
         const result = (reply as { result: string } | undefined)?.result ?? "skipped";
         // next, the password is read
         return result === "needs-password" && !(await loadReads.mayRead(tabId, origin)) ? "skipped" : result;

@@ -228,6 +228,52 @@ test.describe("on a site with a login", () => {
     await expectFilled(page);
   });
 
+  test("fills only the page that asked, not one the tab moved on to while the password was read", async ({
+    context,
+    passwordReads,
+  }) => {
+    await serve(context, "https://www.shop.test", {
+      "/login": { form: `<form method="post" action="/login">` },
+      // of the same site, but one click there would give the login to another
+      "/next": { form: `<form method="post" action="https://evil.test/">` },
+    });
+    await turnOn(context);
+    // Touch ID that takes a while: the password waits until the next page has asked too, whose own answer waits longer
+    const [worker] = context.serviceWorkers();
+    if (!worker) throw new Error("no background");
+    await worker.evaluate(() => {
+      type Tabs = Record<"get" | "sendMessage", (...args: unknown[]) => Promise<unknown>>;
+      const { tabs } = (globalThis as unknown as { chrome: { tabs: Tabs } }).chrome;
+      const { get, sendMessage } = tabs;
+      let nextAsked = () => {};
+      const nextAsks = new Promise<void>((done) => {
+        nextAsked = done;
+      });
+      let sent = () => {};
+      const passwordSent = new Promise<void>((done) => {
+        sent = done;
+      });
+      tabs.sendMessage = async (...args) => {
+        if (!(args[1] as { password?: string }).password) return sendMessage(...args);
+        await nextAsks;
+        return sendMessage(...args).finally(sent);
+      };
+      tabs.get = async (...args) => {
+        const tab = (await get(...args)) as { url: string };
+        if (!tab.url.endsWith("/next")) return tab;
+        nextAsked();
+        await passwordSent;
+        return tab;
+      };
+    });
+    const page = await context.newPage();
+    await page.goto("https://www.shop.test/login");
+    await expect.poll(passwordReads).toBe(1);
+    await page.goto("https://www.shop.test/next");
+    await page.waitForTimeout(NOT_FILLED_AFTER);
+    await expectEmpty(page);
+  });
+
   // someone who gets HTML and CSS into the site's own page, but no script
   test("fills no form that HTML put into the page could send elsewhere, hide or read", async ({
     context,

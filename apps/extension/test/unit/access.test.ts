@@ -167,6 +167,11 @@ describe("a message's sender", () => {
       expect(script("https://example.com/frame", 4)).toMatchObject({ caller: { frameId: 4 } });
     });
 
+    it("is known by its very page where the browser says, so that an answer doesn't go to the tab's next one", () => {
+      const sender = { url: "https://example.com/login", frameId: 0, tab: page("https://example.com/login") };
+      expect(from({ ...sender, documentId: "D1" }, "fill-on-load")).toMatchObject({ caller: { documentId: "D1" } });
+    });
+
     it("is heard in a sign-in frame on another host of the page's site", () => {
       expect(script("https://sws-gateway-nr.schwab.com/login", 2, "https://client.schwab.com/")).toMatchObject({
         caller: { kind: "content-script" },
