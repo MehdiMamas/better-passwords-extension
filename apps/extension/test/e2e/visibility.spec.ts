@@ -132,6 +132,12 @@ test.describe("isPlainlyVisible", () => {
   const partly = (part: string, css = "") =>
     boxed(`<div style="position: absolute; top: 0; bottom: 0; background: white; ${part}"></div>`, css);
 
+  /** The field with the site's icon over its start, as it's drawn: `width` and `height` in the page's pixels. */
+  const icon = (css: string, width: number, height: number) =>
+    boxed(
+      `<i style="position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; background: gray"></i>`,
+      css,
+    );
   /** A form's own buttons, named as what a walk up the page reads: they hide the form's own properties. */
   const NAMED = ["assignedSlot", "parentElement", "getRootNode"]
     .map((name) => `<button form="in" name="${name}">Help</button>`)
@@ -149,6 +155,9 @@ test.describe("isPlainlyVisible", () => {
     ["a field with a caption above its text", partly("left: 0; width: 90px; bottom: 26px", "padding-top: 24px")],
     ["a right-to-left field with the site's button over its end", partly("left: 0; width: 44px", "direction: rtl")],
     ["a field with its text on the right, a button on the left", partly("left: 0; width: 44px", "text-align: right")],
+    ["a zoomed field with the site's icon over its padding", icon("zoom: 1.5; padding-left: 44px", 66, 72)],
+    ["one scaled up", icon("transform: scale(1.5); transform-origin: 0 0; padding-left: 44px", 66, 72)],
+    ["a field with the site's icon in its text's indent", icon("text-indent: 44px", 44, 48)],
     ["a field under our own open menu", over(`class="ours"`)],
     ["one in a form with buttons named as what's around it", `<form id="in">${NAMED}${FIELD}</form>`],
     ["a field in a component", `<div id="host"><template shadowrootmode="open"><input id="field"></template></div>`],
@@ -168,6 +177,8 @@ test.describe("isPlainlyVisible", () => {
       "one in a transparent box, its form with buttons outside, named as what's around it",
       `${NAMED}<div style="opacity: 0"><form id="in">${FIELD}</form></div>`,
     ],
+    ["a zoomed one with something over the start of its text", icon("zoom: 1.5; padding-left: 20px", 66, 72)],
+    ["one with something over the start of its indented text", icon("text-indent: 90px", 120, 48)],
     ["one in a box of no height", styled("height: 0; overflow: hidden")],
     ["one in a box shrunk away", styled("transform: scale(0.01)")],
     ["one off to the side", styled("position: absolute; left: -9999px")],

@@ -51,7 +51,7 @@ A page load isn't the user choosing a login, so it doesn't count as the last use
 | A Bitwarden login that asks for the master password again | Not filled |
 | The page focused its field, so our menu is open | Filled, and the menu closes |
 | A cookie banner over the form | Not filled while it covers more of a field than its end; filled if it goes within the 5 seconds |
-| The site's own button or icon is over an end of a field ("Show password", a key) | Filled, if it covers no more than the field's padding and the last third of its room for text. Not filled if it's over where the text starts, or reaches further in |
+| The site's own button or icon is over an end of a field ("Show password", a key) | Filled, if it covers no more than the field's padding or indent and the last third of its room for text. Not filled if it's over where the text starts, or reaches further in |
 | A sign-in in two steps | Neither step is filled: the first has no password, and the second may be for an account other than the one saved |
 | The form is sent to a sign-in service on another domain | Not filled |
 | The button only says "Continue", or has no words | Filled if the form's name or the page's address says it signs in. All 39 of the public sign-ins below that are filled do say it: 35 by their form, 4 only by their address |

@@ -54,17 +54,22 @@ function centreAndCorners(rect: DOMRect, inset: number): [number, number][] {
  * have an icon or a button of its own ("Show password"): in the padding, or at the end, which only a long text
  * reaches. Nowhere, for a field too small to type in.
  */
-function centreAndText(rect: DOMRect, style: CSSStyleDeclaration): [number, number][] {
-  const px = (property: string) => Number.parseFloat(style.getPropertyValue(property)) || 0;
+function centreAndText(field: HTMLInputElement, style: CSSStyleDeclaration): [number, number][] {
+  const rect = field.getBoundingClientRect();
+  // the style's lengths are from before a `zoom` or a `transform`
+  const scale = field.offsetWidth > 0 ? rect.width / field.offsetWidth : 1;
+  const px = (property: string) => (Number.parseFloat(style.getPropertyValue(property)) || 0) * scale;
   const edge = (side: string) => px(`border-${side}-width`) + px(`padding-${side}`);
-  const left = rect.left + edge("left");
-  const right = rect.right - edge("right");
-  const width = right - left;
-  if (width < FIELD_MIN.width || rect.height < FIELD_MIN.height) return [];
   // the side the text starts on
   const rtl = style.direction === "rtl";
   const align = style.textAlign;
   const fromRight = align === "right" || (align === "end" ? !rtl : rtl && align !== "left");
+  // some make room for their icon with an indent
+  const indent = px("text-indent");
+  const left = rect.left + edge("left") + (rtl ? 0 : indent);
+  const right = rect.right - edge("right") - (rtl ? indent : 0);
+  const width = right - left;
+  if (width < FIELD_MIN.width || rect.height < FIELD_MIN.height) return [];
   // the letters are as high as the font, and halfway up what the padding leaves
   const font = px("font-size");
   const line = (rect.top + edge("top") + rect.bottom - edge("bottom")) / 2;
@@ -101,7 +106,7 @@ export function isPlainlyVisible(field: HTMLInputElement, ours: readonly Element
   for (let el: Element | null = field; el; el = around(el)) {
     if (styleHidesContent(view.getComputedStyle(el))) return false;
   }
-  const points = centreAndText(field.getBoundingClientRect(), view.getComputedStyle(field));
+  const points = centreAndText(field, view.getComputedStyle(field));
   if (points.length === 0) return false;
   return points.every(([x, y]) => {
     // nothing, for a point out of view
