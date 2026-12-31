@@ -398,14 +398,14 @@ describe("saving to all accounts", () => {
         },
       });
     }
-    const card = open([a, b], { answerMs: 20 });
+    const card = open([a, b], { answerMs: 300 });
     await idle();
     await card.answer({ choice: "save-all" });
     await idle();
     expect(order).toEqual(["b", "a"]);
     expect(card.states()).toEqual(["asking", "saved"]);
     // longer than a card waits for an answer: the provider's dialog is still up
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 400));
     expect(card.closed()).toBe(false);
     say({ status: "not-saved" });
     await idle();

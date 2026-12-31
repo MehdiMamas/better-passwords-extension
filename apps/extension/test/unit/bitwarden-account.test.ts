@@ -225,7 +225,8 @@ describe("BitwardenAccount", () => {
       expect(restarted.status.state).toBe("locked");
       expect(store.key).toBeUndefined();
     }
-  });
+    // about 870 timer turns, each up to 16 ms on Windows
+  }, 30_000);
 
   it("doesn't write the key back when locked while the vault is being used", async () => {
     const { account, clock, store } = await signedIn();
