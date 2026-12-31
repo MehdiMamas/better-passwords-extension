@@ -504,6 +504,60 @@
   "popup_settings": {
     "message": "Ayarlar"
   },
+  "settings_open_tab": {
+    "message": "Ayarları Sekmede Aç"
+  },
+  "settings_search": {
+    "message": "Ayarlarda ara"
+  },
+  "settings_none": {
+    "message": "Eşleşen ayar yok."
+  },
+  "settings_autofill": {
+    "message": "Otomatik doldurma"
+  },
+  "settings_autofill_lead": {
+    "message": "Önerilerin ne zaman görüneceğini ve neler içereceğini seçin."
+  },
+  "settings_saving": {
+    "message": "Kaydetme"
+  },
+  "settings_saving_lead": {
+    "message": "Yeni öğelerin nereye kaydedileceğini seçin."
+  },
+  "settings_accounts_lead": {
+    "message": "Parola yöneticileriniz ve her birinin yaptıkları."
+  },
+  "settings_connected": {
+    "message": "Bağlı hesaplar"
+  },
+  "settings_security": {
+    "message": "Güvenlik"
+  },
+  "settings_security_lead": {
+    "message": "Her hesabın kilidinin nasıl açılacağını ve ne zaman kilitleneceğini seçin."
+  },
+  "settings_browser": {
+    "message": "Tarayıcı"
+  },
+  "settings_browser_lead": {
+    "message": "Tarayıcının kendi başına neler önereceğini seçin."
+  },
+  "settings_help": {
+    "message": "Yardım"
+  },
+  "settings_help_lead": {
+    "message": "Bir sorunu geliştiriciye bildirin."
+  },
+  "settings_report_github": {
+    "message": "GitHub'da bildirin"
+  },
+  "settings_emails": {
+    "message": "E-posta adresleri"
+  },
+  "settings_version": {
+    "message": "Sürüm"
+  },
   "popup_what_to_suggest": {
     "message": "Neler önerilsin"
   },

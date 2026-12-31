@@ -488,6 +488,60 @@
   "popup_settings": {
     "message": "設定"
   },
+  "settings_open_tab": {
+    "message": "在分頁中開啟設定"
+  },
+  "settings_search": {
+    "message": "搜尋設定"
+  },
+  "settings_none": {
+    "message": "沒有符合的設定。"
+  },
+  "settings_autofill": {
+    "message": "自動填寫"
+  },
+  "settings_autofill_lead": {
+    "message": "選擇何時顯示建議，以及建議的內容。"
+  },
+  "settings_saving": {
+    "message": "儲存"
+  },
+  "settings_saving_lead": {
+    "message": "選擇新項目的儲存位置。"
+  },
+  "settings_accounts_lead": {
+    "message": "你的密碼管理工具，以及各自的功能。"
+  },
+  "settings_connected": {
+    "message": "已連接的帳號"
+  },
+  "settings_security": {
+    "message": "安全性"
+  },
+  "settings_security_lead": {
+    "message": "選擇每個帳號的解鎖方式與鎖定時機。"
+  },
+  "settings_browser": {
+    "message": "瀏覽器"
+  },
+  "settings_browser_lead": {
+    "message": "選擇瀏覽器自行建議的內容。"
+  },
+  "settings_help": {
+    "message": "說明"
+  },
+  "settings_help_lead": {
+    "message": "向開發人員回報問題。"
+  },
+  "settings_report_github": {
+    "message": "在 GitHub 上回報"
+  },
+  "settings_emails": {
+    "message": "電子郵件地址"
+  },
+  "settings_version": {
+    "message": "版本"
+  },
   "popup_what_to_suggest": {
     "message": "建議的內容"
   },
