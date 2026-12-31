@@ -252,6 +252,8 @@ export function settingsPage(context: SettingsContext): Page {
           manage,
         ),
         saveToRows(pages, listed, settings, save),
+        // our own build: agent sign-in's settings (docs/agent-sign-in.md)
+        group([linkRow("Agents", () => void browser.tabs.create({ url: browser.runtime.getURL("/agents.html") }))]),
         companion
           ? group([
               linkRow(t("companion_app"), () => context.openCompanion(companion.link), {

@@ -84,6 +84,8 @@ export default defineConfig({
         "idle",
         "activeTab",
         "scripting",
+        // our own build: a notification for every agent fill (docs/agent-sign-in.md)
+        "notifications",
         // "Report a problem with this field" when right-clicking one. No warning, in any browser.
         "contextMenus",
         // while Hide My Email is on, sets icloud.com's Origin on our own requests to iCloud

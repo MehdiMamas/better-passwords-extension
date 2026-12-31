@@ -70,6 +70,10 @@ export interface PasskeyRequestsDeps {
   verifyUser(account: Account): Promise<boolean>;
   /** Whether the user said never to save passkeys on this site. */
   neverSave(hostname: string): Promise<boolean>;
+  /** Personal build: an agent the user set up for it may have one passkey answered with no prompt (docs/passkeys.md). */
+  agent?: {
+    claimPasskey(tabId: number, origin: string, matches: number): Promise<false | ((error?: unknown) => void)>;
+  };
   /** Whether a locked account can be unlocked here. */
   unlockable(account: Account): boolean;
   /** An account's name as the user knows it (its email too when two share a label). */
@@ -192,6 +196,25 @@ export class PasskeyRequests {
     }
     const offered = await this.#choices(signIn);
     if (offered.passkeys.length === 0 && offered.unlock.length === 0) return { handoff: "none" };
+
+    // an agent armed for this tab and site: its one passkey, no card (a site wanting the user verified keeps the card)
+    const [only] = offered.passkeys;
+    const report =
+      only && options.userVerification !== "required"
+        ? await this.deps.agent?.claimPasskey(caller.tabId, from.origin, offered.passkeys.length)
+        : undefined;
+    if (only && report) {
+      let credential: AssertionJSON;
+      try {
+        credential = await this.#signIn(only.ref, signIn);
+      } catch (error) {
+        report(error);
+        throw error;
+      }
+      report();
+      this.#note(caller, "used");
+      return { kind: "credential", credential };
+    }
     this.#note(caller, "asked");
 
     const k = key(caller.tabId, caller.frameId, message.id);

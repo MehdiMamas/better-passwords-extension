@@ -20,10 +20,12 @@ import {
 import { SAVE_KINDS, SAVE_TO_SETTING } from "@/src/accounts/save-to.ts";
 import { createStrongboxLink, strongboxEntry, syncStrongboxAccounts } from "@/src/accounts/strongbox/index.ts";
 import { type Account, type AccountSettings, type AccountState, NO_TAB, type Tab } from "@/src/accounts/types.ts";
+import { fixedAccount } from "@/src/agent-page.ts";
 import { HME_CONSENT_PORT, hasHideMyEmailConsent } from "@/src/aliases/icloud/consent.ts";
 import { ICloudAliases } from "@/src/aliases/icloud/provider.ts";
 import type { FieldKind } from "@/src/autofill/fields.ts";
 import { type Caller, callerOf, mayAsk } from "@/src/background/access.ts";
+import { AgentBridge } from "@/src/background/agent-bridge.ts";
 import { BankConnections } from "@/src/background/bank-connections.ts";
 import { CodeSetups, type CodeSetupsState } from "@/src/background/code-setups.ts";
 import { injectContentScripts, manifestMatches, registerContentScripts } from "@/src/background/content-scripts.ts";
@@ -907,6 +909,8 @@ export default defineBackground(() => {
     saving,
     savePrompt: (tabId, signal) => saveCards.prompt(tabId, signal),
     cards: passkeyCards,
+    // the agent bridge is made further down; it's only asked when a request arrives
+    agent: { claimPasskey: (tabId, origin, matches) => agents.claimPasskey(tabId, origin, matches) },
     reply: (tabId, frameId, id, reply) =>
       void browser.tabs
         .sendMessage(tabId, { type: "passkey-reply", id, reply } satisfies ContentMessage, { frameId })
@@ -1638,6 +1642,27 @@ export default defineBackground(() => {
       case "menu-show-passkeys":
         await relay(tabOf(caller), request).catch(() => {});
         return null;
+      case "agent-view":
+        return agents.view();
+      case "agent-set-enabled":
+        return agents.setEnabled(request.enabled === true);
+      case "agent-add-client":
+        return agents.addClient(String(request.name));
+      case "agent-remove-client":
+        return agents.removeClient(String(request.id));
+      case "agent-set-origins":
+        return agents.setOrigins(String(request.id), Array.isArray(request.origins) ? request.origins.map(String) : []);
+      case "agent-set-permissions":
+        return agents.setPermissions(String(request.id), {
+          save: request.save,
+          codes: request.codes,
+          passkeys: request.passkeys,
+          allSites: request.allSites,
+        });
+      case "agent-set-profile-name":
+        return agents.setProfileName(String(request.name));
+      case "agent-clear-activity":
+        return agents.clearActivity();
       case "get-settings":
         return getSettings();
       case "set-settings":
@@ -1881,6 +1906,66 @@ export default defineBackground(() => {
       return anySite || isSameSiteFrame(result, tab.url) ? [{ frameId, origin: result }] : [];
     });
   }
+
+  // Agent sign-in (docs/agent-sign-in.md): off until the user turns it on in its settings page. It
+  // fills the way the popup does (the page and its own-origin frames, each checking its own origin),
+  // never another site's frame and never "Fill anyway".
+  const agents = new AgentBridge({
+    // personal build (the notifications permission is in every build; guarded in case a browser lacks the API)
+    notify: (title, message) => {
+      void browser.notifications
+        ?.create({ type: "basic", iconUrl: browser.runtime.getURL("/icon/128.png"), title, message })
+        .catch(() => {});
+    },
+    tabUrl: async (tabId) => (await browser.tabs.get(tabId).catch(() => undefined))?.url,
+    tabs: async () =>
+      (await browser.tabs.query({})).flatMap((tab) =>
+        tab.id !== undefined && tab.url ? [{ id: tab.id, url: tab.url }] : [],
+      ),
+    accounts,
+    pageAccount: async (tabId) => {
+      const [injection] = await browser.scripting.executeScript({ target: { tabId }, func: fixedAccount });
+      return typeof injection?.result === "string" ? injection.result : undefined;
+    },
+    fill: async (tabId, origin, credential) => {
+      for (const frameId of await pageFrames(tabId)) {
+        const [injection] = await browser.scripting.executeScript({
+          target: { tabId, frameIds: [frameId] },
+          func: fillCredentials,
+          args: [origin, credential.username, credential.password],
+        });
+        if (injection?.result === "filled") {
+          memory.signedInWith(tabId, new URL(origin).hostname, credential.username);
+          return true;
+        }
+      }
+      return false;
+    },
+    // add-only: a login saved anywhere already is never changed by an agent
+    save: async (tabId, page, login) => {
+      const item = { kind: "login", login: { hostname: page.hostname, ...login } } as const;
+      const plan = await saving.plan(item);
+      if (plan.step === "none") return "no_account";
+      if (plan.step !== "new") return "exists";
+      if (plan.to.state !== "ready") return "locked";
+      const result = await saving.write(plan.to.account, item, "new", { tabId });
+      if (result.status === "locked") return "locked";
+      if (result.status !== "written" || result.update) return "exists";
+      const settled = result.outcome.status === "asking" ? await result.outcome.settle() : result.outcome;
+      return settled.status === "saved" ? "saved" : "declined";
+    },
+    fillCode: async (tabId, origin, code) => {
+      for (const frameId of await pageFrames(tabId)) {
+        const reply = (await relay(tabId, { type: "fill-one-time-code", origin, code }, frameId).catch(
+          () => undefined,
+        )) as { result: string } | undefined;
+        if (reply?.result === "filled") return true;
+        if (reply && reply.result !== "no-fields") return false;
+      }
+      return false;
+    },
+  });
+  void accounts.ready.then(() => agents.start());
 
   /** The frames that may be filled for the tab, the page's own first. */
   async function pageFrames(tabId: number): Promise<number[]> {
